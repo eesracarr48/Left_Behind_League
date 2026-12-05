@@ -1198,6 +1198,27 @@ html[data-view="mobile"] .sa-bars{flex:none; height:56px}
 <style>
   /* ===== Simülasyon Bölümü (Ay + Mars) — Mükemmel Mobil Kontroller ===== */
   #simPick{margin-bottom:12px}
+  .region-pick{position:absolute;inset:0;z-index:30;overflow:auto;background:radial-gradient(circle at 50% 0%,rgba(40,50,90,.96),rgba(6,8,18,.98));color:#eef3ff;padding:18px 16px 22px;box-sizing:border-box;font-family:inherit}
+  .region-pick.mars{background:radial-gradient(circle at 50% 0%,rgba(120,50,26,.96),rgba(26,8,4,.98))}
+  .region-pick h3{margin:0 0 4px;font-size:clamp(19px,3.4vw,26px);text-align:center}
+  .region-pick .rp-sub{margin:0 auto 12px;max-width:560px;text-align:center;font-size:14px;opacity:.85}
+  .region-pick .rp-world{display:flex;justify-content:center;gap:8px;margin-bottom:12px}
+  .region-pick .rp-world button{padding:7px 16px;border-radius:999px;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.06);color:#fff;font:700 14px inherit;font-family:inherit;cursor:pointer}
+  .region-pick .rp-world button.on{background:#ff7a3d;border-color:#ff7a3d}
+  .region-pick .rp-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;max-width:880px;margin:0 auto}
+  .region-pick .rp-card{text-align:left;border:2px solid rgba(255,255,255,.16);background:rgba(255,255,255,.06);border-radius:16px;padding:12px;color:#fff;cursor:pointer;font-family:inherit;display:flex;flex-direction:column;gap:6px}
+  .region-pick .rp-card.on{border-color:#ffd166;background:rgba(255,209,102,.12);box-shadow:0 0 0 3px rgba(255,209,102,.18)}
+  .region-pick .rp-card b{font-size:17px}.region-pick .rp-card .em{font-size:30px;line-height:1}
+  .region-pick .rp-card .tag{font-size:11px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:#ffd166}
+  .region-pick .rp-card p{margin:0;font-size:13.5px;line-height:1.4;opacity:.9}
+  .region-pick .rp-res{display:grid;grid-template-columns:1fr 1fr;gap:2px 10px;font-size:12.5px;margin-top:2px}
+  .region-pick .rp-res span{white-space:nowrap}.region-pick .rp-res i{font-style:normal;letter-spacing:1px;color:#ffd166}
+  .region-pick .rp-go{display:flex;justify-content:center;gap:10px;margin-top:14px;position:sticky;bottom:-22px;padding:10px 0 12px;background:linear-gradient(transparent,rgba(0,0,0,.55) 40%)}
+  @media (max-width:600px){.region-pick{padding:12px 10px 22px}.region-pick .rp-card{padding:10px;gap:4px}.region-pick .rp-card .em{font-size:24px}.region-pick .rp-sub{font-size:13px}}
+  .region-pick .rp-go button{padding:12px 26px;border-radius:14px;border:0;font:800 16px inherit;font-family:inherit;cursor:pointer}
+  .region-pick .rp-go .go{background:linear-gradient(135deg,#ff7a3d,#d8552f);color:#fff;box-shadow:0 6px 18px rgba(216,85,47,.4)}
+  .region-pick .rp-go .no{background:rgba(255,255,255,.12);color:#fff}
+  .region-pick .rp-note{text-align:center;font-size:12px;opacity:.7;margin-top:10px}
   .simbox{position:relative;width:100%;height:min(80vh,740px);min-height:500px;border-radius:var(--radius);overflow:hidden;background:#0a0d18;border:2px solid var(--line,#2d3a7a);user-select:none;-webkit-user-select:none;touch-action:none}
   .simbox iframe{display:block;width:100%;height:100%;border:0}
   .simbox.pseudo-fs{position:fixed !important;inset:0 !important;width:100vw !important;height:100vh !important;height:100dvh !important;min-height:0 !important;max-width:none !important;margin:0 !important;border:0 !important;border-radius:0 !important;z-index:2147483000 !important}
@@ -5689,7 +5710,8 @@ i18nTree(document.body);
       { id: "moon", label: T("🌕 Walk on the Moon", "🌕 Ay'da Yürüyüş"), bg: "#0a0d18" },
       { id: "mars", label: T("🔴 Walk on Mars", "🔴 Mars'ta Yürüyüş"), bg: "#2a0e08" }
     ];
-    pick.innerHTML = SIMS.map(m => `<button type="button" class="chip ${current === m.id ? 'on' : ''}" data-sim="${m.id}">${m.label}</button>`).join("");
+    pick.innerHTML = SIMS.map(m => `<button type="button" class="chip ${current === m.id ? 'on' : ''}" data-sim="${m.id}">${m.label}</button>`).join("") +
+      (current && typeof regionName === "function" ? `<button type="button" class="chip" data-region>🗺️ ${regionName(current, getRegion(current))} · ${T("change", "değiştir")}</button>` : "");
     const sk = document.getElementById("simKeys");
     if (sk) sk.textContent = T(
       "WASD / Joystick: move · Shift / ⚡: sprint & turbo · Space / 🚀: jump & brake · Drag: 360° look · H = 🚀 spacecraft (Moon & Mars)",
@@ -5700,12 +5722,66 @@ i18nTree(document.body);
   }
   renderPickAndBars();
 
+  /* ---------- İniş bölgeleri ---------- */
+  const REGIONS = {
+    mars: [
+      { id: "kumul", em: "🏜️", tr: ["Kumul Ovası", "Klasik", "Rüzgârın şekillendirdiği kum tepeleri. Kahramanların hepsi yakında."], en: ["Dune Plains", "Classic", "Sand dunes shaped by the wind. All the heroes are nearby."], res: [1, 2, 1, 2] },
+      { id: "jezero", em: "🏞️", tr: ["Jezero Krateri", "Perseverance'ın evi", "Eski bir göl yatağı ve katmanlı nehir deltası. Kil ve mineraller bol."], en: ["Jezero Crater", "Perseverance's home", "An ancient lake bed with a layered river delta. Rich in clay and minerals."], res: [0, 2, 1, 3] },
+      { id: "buzlu", em: "🧊", tr: ["Buzlu Ova", "Su kaynağı", "Toprağın altında buz, yamaçta açığa çıkmış buz duvarı. Biraz daha soğuk."], en: ["Icy Plains", "Water source", "Ice under the soil and an exposed ice cliff. A bit colder."], res: [3, 1, 1, 1] }
+    ],
+    moon: [
+      { id: "apollo", em: "🌕", tr: ["Apollo Ovası", "Klasik", "Apollo astronotlarının yürüdüğü düz ova."], en: ["Apollo Plains", "Classic", "The flat plain where Apollo astronauts walked."], res: [0, 2, 1, 2] },
+      { id: "kutup", em: "❄️", tr: ["Güney Kutbu", "Artemis hedefi", "Güneş ufukta, Dünya ufkun hemen üstünde. Karanlık kraterde buz var."], en: ["South Pole", "Artemis target", "The Sun is on the horizon, Earth just above it. Ice in a dark crater."], res: [3, 3, 1, 2] },
+      { id: "tunel", em: "🕳️", tr: ["Lav Tüneli", "Doğal sığınak", "Koyu bazalt ova ve yeraltı tüneline açılan dev bir çukur."], en: ["Lava Tube", "Natural shelter", "A dark basalt plain and a huge pit into an underground tube."], res: [0, 2, 3, 2] }
+    ]
+  };
+  const RES_LBL = { tr: ["💧 Buz", "☀️ Güneş", "🛡️ Korunak", "🧱 Malzeme"], en: ["💧 Ice", "☀️ Sun", "🛡️ Shelter", "🧱 Materials"] };
+  const regKey = w => "lbl-region-" + w;
+  function getRegion(w) {
+    let r = null; try { r = localStorage.getItem(regKey(w)); } catch (e) {}
+    return REGIONS[w].some(x => x.id === r) ? r : REGIONS[w][0].id;
+  }
+  function regionName(w, id) { const r = REGIONS[w].find(x => x.id === id) || REGIONS[w][0]; return (getLang() === "tr" ? r.tr : r.en)[0]; }
+  let pickWorld = "moon", pickSel = null;
+  function closePicker() { const o = box.querySelector(".region-pick"); if (o) o.remove(); }
+  function openPicker(w) {
+    pickWorld = w; pickSel = getRegion(w);
+    closePicker();
+    const o = document.createElement("div");
+    o.className = "region-pick" + (w === "mars" ? " mars" : "");
+    box.appendChild(o);
+    renderPicker(o);
+  }
+  function renderPicker(o) {
+    const w = pickWorld, tr = getLang() === "tr", rl = RES_LBL[tr ? "tr" : "en"];
+    const dots = n => "●".repeat(n) + "○".repeat(3 - n);
+    o.className = "region-pick" + (w === "mars" ? " mars" : "");
+    o.innerHTML = `<h3>${tr ? "Nereye ineceksin?" : "Where will you land?"}</h3>
+      <p class="rp-sub">${tr ? "Her bölgenin arazisi, ışığı ve kaynakları farklı. Kahramanlar her bölgede seni bekliyor." : "Each region has different terrain, light and resources. The heroes are waiting in every region."}</p>
+      <div class="rp-world"><button type="button" data-w="moon" class="${w === "moon" ? "on" : ""}">🌕 ${tr ? "Ay" : "Moon"}</button><button type="button" data-w="mars" class="${w === "mars" ? "on" : ""}">🔴 Mars</button></div>
+      <div class="rp-cards">${REGIONS[w].map(r => { const t = tr ? r.tr : r.en; return `<button type="button" class="rp-card ${pickSel === r.id ? "on" : ""}" data-r="${r.id}">
+        <span class="em">${r.em}</span><span class="tag">${t[1]}</span><b>${t[0]}</b><p>${t[2]}</p>
+        <span class="rp-res">${r.res.map((v, i) => `<span>${rl[i]} <i>${dots(v)}</i></span>`).join("")}</span></button>`; }).join("")}</div>
+      <div class="rp-go">${frame ? `<button type="button" class="no" data-x>${tr ? "Vazgeç" : "Cancel"}</button>` : ""}<button type="button" class="go" data-go>🚀 ${tr ? "İn!" : "Land!"}</button></div>
+      <div class="rp-note">${tr ? "Kaynaklar, ileride kuracağın üs için önemli olacak." : "Resources will matter for the base you will build later."}</div>`;
+    o.onclick = e => {
+      const wb = e.target.closest("[data-w]"); if (wb) { pickWorld = wb.dataset.w; pickSel = getRegion(pickWorld); renderPicker(o); return; }
+      const c = e.target.closest("[data-r]"); if (c) { pickSel = c.dataset.r; o.querySelectorAll(".rp-card").forEach(x => x.classList.toggle("on", x.dataset.r === pickSel)); return; }
+      if (e.target.closest("[data-x]")) { closePicker(); return; }
+      if (e.target.closest("[data-go]")) {
+        try { localStorage.setItem(regKey(pickWorld), pickSel); } catch (err) {}
+        closePicker(); load(pickWorld, true);
+      }
+    };
+  }
+
   pick.onclick = e => {
     const b = e.target.closest("[data-sim]");
-    if (b) load(b.dataset.sim);
+    if (b) { openPicker(b.dataset.sim); return; }
+    if (e.target.closest("[data-region]")) openPicker(current || "moon");
   };
 
-  const SIM_VER = "f801d543";
+  const SIM_VER = "757a09cf";
   const SIM_CACHE = {};
   function decode(id) {
     if (!SIM_CACHE[id]) SIM_CACHE[id] = fetch("sim/" + id + ".html?v=" + SIM_VER).then(r => r.ok ? r.text() : "").catch(() => "");
@@ -5732,8 +5808,8 @@ i18nTree(document.body);
     try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) {}
   }
 
-  async function load(id) {
-    if (current === id && frame) return;
+  async function load(id, force) {
+    if (!force && current === id && frame) return;
     current = id;
     avatarReady = false;
     box.classList.remove("sim-started");
@@ -5752,6 +5828,7 @@ i18nTree(document.body);
     frame.setAttribute("allowfullscreen", "");
     let simDoc = await decode(id);
     if (current !== id) return;
+    simDoc = simDoc.replace("<head>", "<head><script>window.LBL_REGION=" + JSON.stringify(getRegion(id)) + "<\/script>");
     simDoc = simDoc.replace(
       "lblOpenDesigner(()=>{started=true;initAudio();setHint(tx('hintLander'));$('orbBtn').style.display='block'})",
       "lblOpenDesigner(()=>{started=true;initAudio();setHint(tx('hintLander'));$('orbBtn').style.display='block';try{parent.postMessage({type:'lbl-avatar-ready'},'*')}catch(e){}})"
@@ -6298,11 +6375,11 @@ i18nTree(document.body);
   window.addEventListener("blur", releaseAllControls);
 
   const langBtn = document.getElementById("langBtn");
-  if (langBtn) langBtn.addEventListener("click", () => setTimeout(renderPickAndBars, 30));
+  if (langBtn) langBtn.addEventListener("click", () => setTimeout(() => { renderPickAndBars(); const o = box.querySelector(".region-pick"); if (o) renderPicker(o); }, 30));
 
   const tab = document.querySelector('nav button[data-tab="simSec"]');
-  if (tab) tab.addEventListener("click", () => setTimeout(() => { if (!frame) load("moon"); }, 60));
-  if (document.getElementById("simSec").classList.contains("active")) load("moon");
+  if (tab) tab.addEventListener("click", () => setTimeout(() => { if (!frame && !box.querySelector(".region-pick")) openPicker("moon"); }, 60));
+  if (document.getElementById("simSec").classList.contains("active")) openPicker("moon");
 })();
 </script>
 <script data-goatcounter="https://geridekalanlar.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>

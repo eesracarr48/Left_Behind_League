@@ -325,11 +325,165 @@ function tickQual(){const now=performance.now(),ft=now-QUAL.last;QUAL.last=now;Q
 
 renderer.outputColorSpace=THREE.SRGBColorSpace;
 const scene=new THREE.Scene();
+
+/* ================= 🗺️ İNİŞ BÖLGELERİ =================
+   Bölge, iniş noktasının çevresindeki araziyi, ışığı ve kaynakları değiştirir; kahramanlar yerinde kalır.
+   Seçim: site (window.LBL_REGION) > ?region= > localStorage > varsayılan. */
+const REG=(()=>{
+ const MOON=false;
+ const sm=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
+ const g=(d,s)=>Math.exp(-(d*d)/(s*s));
+ const base={def:false,rough:1,h:()=>0,col:()=>{},tex:t=>t,rockSkip:()=>false,blocked:()=>false,sun:null,earth:null,after:()=>{},feat:()=>{}};
+ const L={};
+ if(!MOON){
+  L.kumul={...base,def:true,id:'kumul',
+   name:{tr:'Kumul Ovası',en:'Dune Plains'},
+   info:{tr:'Rüzgârın şekillendirdiği kum tepeleri. Klasik iniş bölgesi.',en:'Sand dunes shaped by the wind. The classic landing site.'},
+   res:{ice:1,sun:2,shelter:1,mat:2}};
+  /* ---- Jezero: eski göl yatağı, batıdan gelen nehrin deltası, uzakta krater duvarı ---- */
+  const DX=-150,DZ=-60;
+  const chZ=x=>DZ+18*Math.sin(x*.021)+7*Math.sin(x*.057+1);
+  L.jezero={...base,id:'jezero',rough:.5,
+   name:{tr:'Jezero Krateri',en:'Jezero Crater'},
+   info:{tr:'Eski bir göl yatağı. Batıdan gelen nehir burada bir delta bıraktı. Perseverance 2021’de buraya indi.',en:'An ancient lake bed with a river delta from the west. Perseverance landed here in 2021.'},
+   fact:{tr:'📍 Jezero Krateri yaklaşık 45 km genişliğinde. Yaklaşık 3,5 milyar yıl önce burada bir göl vardı; batıdan gelen nehir solundaki katmanlı deltayı oluşturdu. Perseverance 18 Şubat 2021’de buraya indi, eski yaşam izleri arıyor.',
+         en:'📍 Jezero Crater is about 45 km wide. About 3.5 billion years ago it held a lake; a river from the west built the layered delta on your left. Perseverance landed here on 18 February 2021 to look for signs of ancient life.'},
+   res:{ice:0,sun:2,shelter:1,mat:3},
+   h(x,z){
+    const dx=x-DX,dz=z-DZ,r=Math.hypot(dx,dz),a=Math.atan2(dz,dx);
+    /* doğuya açılan yelpaze: 3 basamaklı katmanlar */
+    const wedge=sm(1.2,.7,Math.abs(a));
+    const t=(1-sm(70,125,r))*wedge;
+    const s=t*3,step=(Math.floor(s)+sm(.7,1,s-Math.floor(s)))/3;
+    let h=17*step;
+    /* deltaya akan kuru nehir yatağı (batıdan) */
+    if(x<DX-30){h-=2.0*g(z-chZ(x),9)*sm(-520,-420,x)}
+    /* krater duvarı */
+    const cr=Math.hypot(x+40,z+150);h+=42*g(cr-480,75)+10*g(cr-430,30);
+    return h},
+   col(c,x,z,h){
+    const dx=x-DX,dz=z-DZ,r=Math.hypot(dx,dz);
+    /* açık gri-kahve göl tabanı, kil lekeleri */
+    const n=fbm(x*.02+31,z*.02+5,3);
+    c.lerp({r:.86,g:.72,b:.6},.35);
+    if(n>.58)c.lerp({r:.72,g:.68,b:.6},Math.min(1,(n-.58)*3));
+    /* deltada katman bantları */
+    if(r<140&&h>.8){const b=Math.sin(h*1.7)*.5+.5;c.lerp(b>.5?{r:1.0,g:.86,b:.7}:{r:.55,g:.36,b:.27},.5)}
+    if(x<DX-30){const k=g(z-chZ(x),9)*sm(-520,-420,x);c.lerp({r:.6,g:.42,b:.32},k*.45)}},
+   rockSkip(x,z,q){return q<.3},
+   feat(){}};
+  /* ---- Buzlu ova: çokgen çatlaklı zemin, don yamaları, açıkta buz duvarı ---- */
+  const scX=z=>128+22*Math.sin(z*.017)+8*Math.sin(z*.05);
+  L.buzlu={...base,id:'buzlu',rough:.55,
+   name:{tr:'Buzlu Ova',en:'Icy Plains'},
+   info:{tr:'Toprağın hemen altında buz var. Sağdaki yamaçta buz duvarı açığa çıkmış.',en:'Ice lies just under the soil. An ice cliff is exposed on the slope to your right.'},
+   fact:{tr:'📍 Mars’ın orta enlemlerinde toprağın hemen altında buz bulunuyor. Radar ölçümleri bazı yerlerde kalın buz katmanları buldu; HiRISE kamerası da kayan yamaçlarda açığa çıkmış temiz buz duvarları gördü. Yerdeki çokgen desenler, buzun donup çözülmesiyle oluşur.',
+         en:'📍 In Mars’s mid-latitudes, ice lies just beneath the soil. Radar found thick ice layers in places, and the HiRISE camera spotted clean ice exposed on eroding slopes. The polygon patterns on the ground form as ice freezes and thaws.'},
+   res:{ice:3,sun:1,shelter:1,mat:1},
+   sun:new THREE.Vector3(-.62,.33,-.71),
+   h(x,z){return 11*sm(-5,5,x-scX(z))},
+   col(c,x,z,h){
+    const n=fbm(x*.012+11,z*.012+3,3);
+    if(n>.55)c.lerp({r:1.25,g:1.25,b:1.32},Math.min(.75,(n-.55)*3.2));
+    const dx=x-scX(z);
+    if(Math.abs(dx)<10&&h>1&&h<8.5){const b=Math.sin(h*2.2)*.5+.5;c.set(b>.35?0xd8ecff:0xa9c6e6).multiplyScalar(1.15)}},
+   tex(t){const cv=t.image,x=cv.getContext('2d'),S=cv.width;
+    /* döşenebilir Voronoi çatlakları: buz kamalarında don birikir */
+    const P=[];for(let i=0;i<6;i++)P.push([Math.random()*S,Math.random()*S]);
+    const id=x.getImageData(0,0,S,S),D=id.data;
+    for(let j=0;j<S;j++)for(let i=0;i<S;i++){let a=1e9,b=1e9;
+     for(const p of P)for(let ox=-1;ox<=1;ox++)for(let oy=-1;oy<=1;oy++){const d=Math.hypot(i-p[0]-ox*S,j-p[1]-oy*S);if(d<a){b=a;a=d}else if(d<b)b=d}
+     const e=b-a;if(e<5){const o=(j*S+i)*4,k=e<2?.55:.25;D[o]+=(235-D[o])*k;D[o+1]+=(225-D[o+1])*k;D[o+2]+=(220-D[o+2])*k}}
+    x.putImageData(id,0,0);t.needsUpdate=true;return t},
+   rockSkip(x,z,q){return q<.4},
+   after(){try{hemi.color.set(0xf2dccb);scene.fog.color.set(0xc79c80)}catch(e){}},
+   feat(){ /* yamaçta açığa çıkmış buz: yüzeyin hemen üstünde ince bir şerit */
+    const NZ=110,NX=7,pos=[],col=[],idx=[];
+    for(let i=0;i<NZ;i++){const z=-330+i*6;for(let j=0;j<NX;j++){const x=scX(z)-5+j*10/(NX-1),h=H(x,z);
+      pos.push(x,h+.12,z);const b=Math.sin(h*2.2+z*.03)*.5+.5,k=(h>1.2&&h<9.5)?1:0;
+      if(k)col.push(.66+.2*b,.8+.12*b,.95);else col.push(.62,.36,.24);idx.push(k)}}
+    const ind=[];for(let i=0;i<NZ-1;i++)for(let j=0;j<NX-1;j++){const a=i*NX+j,b=a+1,c=a+NX,d=c+1;
+      if(idx[a]+idx[b]+idx[c]+idx[d]>=1){ind.push(a,c,b,b,c,d)}}
+    const gg=new THREE.BufferGeometry();gg.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));gg.setAttribute('color',new THREE.Float32BufferAttribute(col,3));
+    gg.setIndex(ind);gg.computeVertexNormals();
+    const m=new THREE.Mesh(gg,new THREE.MeshStandardMaterial({vertexColors:true,roughness:.25,metalness:.05,emissive:0x18283a,emissiveIntensity:.25,polygonOffset:true,polygonOffsetFactor:-2}));
+    m.receiveShadow=true;scene.add(m)}};
+ }else{
+  L.apollo={...base,def:true,id:'apollo',
+   name:{tr:'Apollo Ovası',en:'Apollo Plains'},
+   info:{tr:'Apollo astronotlarının yürüdüğü düz ova. Klasik iniş bölgesi.',en:'The flat plain where Apollo astronauts walked. The classic landing site.'},
+   res:{ice:0,sun:2,shelter:1,mat:2}};
+  /* ---- Güney kutbu: alçak Güneş, ufukta Dünya, dibi hiç güneş görmeyen krater ---- */
+  const CX=135,CZ=-95,CR=70;
+  L.kutup={...base,id:'kutup',rough:1.25,
+   name:{tr:'Güney Kutbu',en:'South Pole'},
+   info:{tr:'Güneş ufkun hemen üstünde. Sağdaki kraterin dibi hiç güneş görmez, orada buz var.',en:'The Sun hangs just above the horizon. The crater on your right never sees sunlight, and holds ice.'},
+   fact:{tr:'📍 Ay’ın güney kutbunda Güneş ufkun hemen üstünde dolaşır: bazı tepeler neredeyse hep aydınlık, bazı kraterlerin dibi milyarlarca yıldır hiç güneş görmedi. LRO bu karanlık kraterlerde −240 °C civarı sıcaklıklar ölçtü ve buz izleri buldu. Artemis görevleri buraya inmeyi planlıyor.',
+         en:'📍 At the Moon’s south pole the Sun circles just above the horizon: some peaks are almost always lit, while some crater floors have not seen sunlight for billions of years. LRO measured about −240 °C in these dark craters and found signs of ice. Artemis missions plan to land here.'},
+   res:{ice:3,sun:3,shelter:1,mat:2},
+   sun:new THREE.Vector3(-.8,.075,-.6),
+   earth:new THREE.Vector3(.34,.055,.94),
+   h(x,z){const d=Math.hypot(x-CX,z-CZ);let h=0;
+    if(d<CR){const q=d/CR;h-=30*(1-q*q*q*q)}h+=6*g(d-CR,14);
+    h+=16*g(Math.hypot(x+150,z+150),48);   /* hep aydınlık tepe */
+    return h},
+   col(c,x,z,h){const d=Math.hypot(x-CX,z-CZ);
+    c.lerp({r:.9,g:.9,b:.92},.18);
+    if(d<CR*.8)c.multiplyScalar(.28+.72*sm(CR*.45,CR*.8,d))},
+   rockSkip(x,z,q){return Math.hypot(x-CX,z-CZ)<CR*.6&&q<.7},
+   blocked(x,z){return Math.hypot(x-CX,z-CZ)<CR*.55},
+   after(){try{hemi.intensity=.5;sunL.intensity=4.6}catch(e){}},
+   feat(){ /* gölgeli krater tabanında don parıltıları */
+    const N=420,pos=new Float32Array(N*3);
+    for(let i=0;i<N;i++){const a=Math.random()*6.283,r=Math.sqrt(Math.random())*CR*.5,x=CX+Math.cos(a)*r,z=CZ+Math.sin(a)*r;pos[i*3]=x;pos[i*3+1]=H(x,z)+.08;pos[i*3+2]=z}
+    const gg=new THREE.BufferGeometry();gg.setAttribute('position',new THREE.BufferAttribute(pos,3));
+    const m=new THREE.PointsMaterial({color:0xcfe6ff,size:.13,transparent:true,opacity:.8,depthWrite:false});
+    const p=new THREE.Points(gg,m);scene.add(p);REG._spark=m}};
+  /* ---- Lav tüneli: dev çukur ağzı (skylight), koyu bazalt ova ---- */
+  const PX=-112,PZ=-72,PR=27;
+  L.tunel={...base,id:'tunel',rough:.75,
+   name:{tr:'Lav Tüneli',en:'Lava Tube'},
+   info:{tr:'Koyu bazalt ovası. Soldaki dev çukur, yeraltındaki bir lav tünelinin ağzı.',en:'A dark basalt plain. The huge pit on your left opens into an underground lava tube.'},
+   fact:{tr:'📍 Japonya’nın Kaguya uydusu 2009’da Ay’da yaklaşık 65 m genişliğinde bir çukur buldu: altında boş bir lav tüneli olabilir. LRO ölçümlerine göre böyle çukurların gölgeli kısımları gece gündüz yaklaşık 17 °C’de kalıyor. Tünel, astronotları radyasyondan ve küçük göktaşlarından korur.',
+         en:'📍 In 2009 Japan’s Kaguya orbiter found a pit about 65 m wide on the Moon: an empty lava tube may lie beneath it. LRO data show the shaded parts of such pits stay around 17 °C day and night. A tube would shield astronauts from radiation and small meteorites.'},
+   res:{ice:0,sun:2,shelter:3,mat:2},
+   h(x,z){const d=Math.hypot(x-PX,z-PZ);return -30*(1-sm(PR-7,PR-1,d))+1.4*g(d-PR-4,5)},
+   col(c,x,z,h){const d=Math.hypot(x-PX,z-PZ);c.multiplyScalar(.72);if(d<PR-.5)c.multiplyScalar(.02)},
+   rockSkip(x,z,q){return Math.hypot(x-PX,z-PZ)<PR+3},
+   blocked(x,z){return Math.hypot(x-PX,z-PZ)<PR+5},
+   feat(){
+    /* iç duvar: yukarıda regolit, aşağı indikçe karanlık */
+    const cv=document.createElement('canvas');cv.width=64;cv.height=256;const x=cv.getContext('2d');
+    const gr=x.createLinearGradient(0,0,0,256);gr.addColorStop(0,'#6f6c66');gr.addColorStop(.22,'#3a3835');gr.addColorStop(.55,'#0c0c0c');gr.addColorStop(1,'#000');
+    x.fillStyle=gr;x.fillRect(0,0,64,256);
+    for(let i=0;i<260;i++){x.fillStyle=`rgba(${Math.random()<.5?0:140},${Math.random()<.5?0:136},${Math.random()<.5?0:130},.18)`;x.fillRect(Math.random()*64,Math.random()*120,2+Math.random()*5,1+Math.random()*3)}
+    const tx=new THREE.CanvasTexture(cv);tx.colorSpace=THREE.SRGBColorSpace;tx.wrapS=THREE.RepeatWrapping;tx.repeat.set(10,1);
+    let rim=0;for(let i=0;i<16;i++){const a=i/16*6.283;rim+=H(PX+Math.cos(a)*(PR+3),PZ+Math.sin(a)*(PR+3))}rim/=16;
+    const w=new THREE.Mesh(new THREE.CylinderGeometry(PR,PR*.97,10,48,1,true),new THREE.MeshBasicMaterial({map:tx,side:THREE.BackSide}));
+    w.position.set(PX,rim-4.8,PZ);scene.add(w);
+    const b=new THREE.Mesh(new THREE.CircleGeometry(PR*.99,48),new THREE.MeshBasicMaterial({color:0x000000}));b.rotation.x=-Math.PI/2;b.position.set(PX,rim-8.5,PZ);scene.add(b);
+    REG._rim=rim;
+    ROCKS.push({x:PX,z:PZ,r:PR+.8,h:99,big:true,pit:true});
+    /* çukurun çevresinde iri kaya halkası */
+    const geo=new THREE.IcosahedronGeometry(1,1),mat=new THREE.MeshStandardMaterial({color:0x55534f,roughness:.95,flatShading:true});
+    const im=new THREE.InstancedMesh(geo,mat,46),o=new THREE.Object3D();let n=0;
+    for(let i=0;i<46;i++){const a=Math.random()*6.283,r=PR+6+Math.random()*16,x2=PX+Math.cos(a)*r,z2=PZ+Math.sin(a)*r;
+     if(VEH.some(v=>Math.hypot(v.x-x2,v.z-z2)<v.r+4))continue;
+     const s=.35+Math.random()*.9;o.position.set(x2,H(x2,z2)+s*.25,z2);o.rotation.set(Math.random()*3,Math.random()*6,Math.random()*3);o.scale.set(s*(1+Math.random()*.5),s*.6,s);o.updateMatrix();im.setMatrixAt(n++,o.matrix);
+     if(s>.45)ROCKS.push({x:x2,z:z2,r:s*1.1,h:s*.9,big:true})}
+    im.count=n;im.castShadow=true;im.receiveShadow=true;scene.add(im)},
+   pit:{x:PX,z:PZ,r:PR}};
+ }
+ let want=null;
+ try{want=window.LBL_REGION||new URLSearchParams(location.search).get('region')||localStorage.getItem('lbl-region-'+(MOON?'moon':'mars'))}catch(e){}
+ const R=L[want]||Object.values(L).find(r=>r.def);
+ R.all=L;return R})();
+
 const HORIZON=0xc98a5e;
 /* Mars atmosferi: tozla dolu, yakın hiçbir şeyi kesmez, uzakta turuncuya erir */
 scene.fog=new THREE.FogExp2(HORIZON,0.00128);
 const camera=new THREE.PerspectiveCamera(70,1,.05,3000);
-const SUN=new THREE.Vector3(-.55,.5,-.67).normalize();
+const SUN=new THREE.Vector3(-.55,.5,-.67).normalize();if(REG.sun)SUN.copy(REG.sun).normalize();
 
 /* ---------- Gürültü ---------- */
 function hash(x,y){let h=Math.sin(x*127.1+y*311.7)*43758.5453;return h-Math.floor(h)}
@@ -340,7 +494,7 @@ function fbm(x,y,o=4){let s=0,a=.5,f=1;for(let i=0;i<o;i++){s+=a*vnoise(x*f,y*f)
 
 /* ---------- Gökyüzü ---------- */
 let SKYMAT=null;
-const SUNGLOW=new THREE.Vector3(-.55,.50,-.67).normalize();
+const SUNGLOW=new THREE.Vector3(-.55,.50,-.67).normalize();if(REG.sun)SUNGLOW.copy(REG.sun).normalize();
 {const g=new THREE.SphereGeometry(2500,56,32);
  const m=new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,fog:false,
   uniforms:{sun:{value:SUN},time:{value:0}},
@@ -475,7 +629,7 @@ function rawH(x,z){
 const smooth=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
 function H(x,z){let f=smooth(0,10,Math.hypot(x,z));
  for(const v of VEH)f=Math.min(f,smooth(8,24,Math.hypot(x-v.x,z-v.z)));
- let h=rawH(x,z)*f;const d=Math.hypot(x,z);
+ let h=(rawH(x,z)*REG.rough+REG.h(x,z))*f;const d=Math.hypot(x,z);
  if(d>330){const k=smooth(330,900,d);h+=k*26*(fbm(x*.006+20,z*.006+7,4))}
  return h}
 
@@ -491,7 +645,7 @@ function groundTex(){const S=512,c=document.createElement('canvas');c.width=c.he
   x.fillStyle=d?'rgba(70,35,22,.55)':'rgba(205,135,92,.45)';
   for(const ox of[-S,0,S])for(const oy of[-S,0,S]){x.beginPath();x.ellipse(px+ox,py+oy,s,s*.8,Math.random()*3,0,7);x.fill()}}
  const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;return t}
-const gt=groundTex();gt.repeat.set(230,230);
+const gt=REG.tex(groundTex());gt.repeat.set(230,230);
 {const S=1900,N=280;const g=new THREE.PlaneGeometry(S,S,N,N);g.rotateX(-Math.PI/2);
  const p=g.attributes.position,cols=[];const A=new THREE.Color(0xf4e2cf),B=new THREE.Color(0xc9855a),C=new THREE.Color(0xffe0bd),D=new THREE.Color(0xa9603c);
  for(let i=0;i<p.count;i++){const x=p.getX(i),z=p.getZ(i);const h=H(x,z);p.setY(i,h);
@@ -500,7 +654,7 @@ const gt=groundTex();gt.repeat.set(230,230);
    .lerp(B,Math.max(0,Math.min(1,(n-.32)*2.6)))
    .lerp(C,Math.max(0,Math.min(1,(h+1.5)/6)*.6))
    .lerp(D,Math.max(0,Math.min(1,(m2-.55)*1.8)));
-  cols.push(c.r,c.g,c.b)}
+  REG.col(c,x,z,h);cols.push(c.r,c.g,c.b)}
  g.setAttribute('color',new THREE.Float32BufferAttribute(cols,3));
  g.computeVertexNormals();
  const m=new THREE.MeshStandardMaterial({map:gt,bumpMap:gt,bumpScale:2.6,vertexColors:true,roughness:1,metalness:0});
@@ -516,7 +670,7 @@ const ROCKS=[];              /* {x,z,r} — kâşif bunların içinden geçemez 
  const cnt=cols.map(()=>0),d=new THREE.Object3D();
  for(let i=0;i<3200;i++){const near=R()<.55;const rr=near?R()*140:R()*700,a=R()*6.283;
   const x=Math.cos(a)*rr+(near?0:0),z=Math.sin(a)*rr;let bad=false;
-  for(const v of VEH)if(Math.hypot(x-v.x,z-v.z)<(v.r+2.5))bad=true;if(bad||Math.hypot(x,z)<3)continue;
+  for(const v of VEH)if(Math.hypot(x-v.x,z-v.z)<(v.r+2.5))bad=true;if(bad||Math.hypot(x,z)<3||REG.rockSkip(x,z,hash(x*.37+1,z*.59+2)))continue;
   const big=R()<.04,s=big?.5+R()*1.1:.04+Math.pow(R(),2.6)*.38;const k=i%5;if(cnt[k]>=per)continue;
   const sx=s*(.8+R()*.7),sy=s*(.45+R()*.4),sz=s*(.8+R()*.7);
   d.position.set(x,H(x,z)+s*.22,z);d.rotation.set(R()*3,R()*6,R()*3);d.scale.set(sx,sy,sz);d.updateMatrix();ims[k].setMatrixAt(cnt[k]++,d.matrix);
@@ -2157,7 +2311,7 @@ function heliPost(dt){
  HELI.camPitch=P.pitch;
  const o=HELI.obj;
  const sit=KID.userData.legs,ar=KID.userData.arms;
- for(const l of sit){l.hip.rotation.x=1.45;l.knee.rotation.x=-1.1}
+ for(const l of sit){l.hip.rotation.x=KID.userData.avatar?-1.45:1.45;l.knee.rotation.x=-1.1}
  ar[0].sh.rotation.x=-0.75+HELI.climbIn*-.15;ar[0].sh.rotation.z=.25;ar[0].el.rotation.x=-0.6;
  ar[1].sh.rotation.x=-0.85-HELI.cyc.f*.2;ar[1].sh.rotation.z=-.2+HELI.cyc.s*.1;ar[1].el.rotation.x=-0.6;
  _hv.set(0,HELI.seatY,-.12);o.localToWorld(_hv);
@@ -2229,6 +2383,7 @@ function tickHeliWorld(dt,t){
  if(typeof tickMarsAudio==='function')tickMarsAudio(dt);
  if(typeof tickMeteors==='function')tickMeteors(dt);
  if(typeof tickHunt==='function')tickHunt(dt,t);
+ if(typeof tickRegion==='function')tickRegion(dt,t);
  if(started&&!HELI.on){
   const near=heliNear();
   heliBtn.textContent=ht('board');heliBtn.style.display=near?'block':'none';
@@ -2705,6 +2860,22 @@ function infoToast(txt,sec){let el=document.getElementById('lblInfoToast');
  if(!el){el=document.createElement('div');el.id='lblInfoToast';el.style.cssText='position:fixed;left:50%;top:96px;transform:translateX(-50%);max-width:min(460px,86vw);z-index:45;background:rgba(8,12,24,.88);border:1px solid rgba(255,209,102,.6);color:#fff;border-radius:14px;padding:10px 14px;font:600 14px/1.45 system-ui,sans-serif;text-align:center;pointer-events:none;transition:opacity .4s;opacity:0;box-shadow:0 8px 24px rgba(0,0,0,.45)';document.body.appendChild(el)}
  el.textContent=txt;el.style.opacity='1';clearTimeout(el._t);el._t=setTimeout(()=>{el.style.opacity='0'},(sec||8)*1000)}
 
+/* ================= 🗺️ BÖLGE: özellikler, tanıtım, koruma ================= */
+try{REG.after();REG.feat()}catch(e){console.warn('bölge özelliği kurulamadı',e)}
+function regionBlocked(x,z){try{return REG.blocked(x,z)}catch(e){return false}}
+const regName=()=>(REG.name[LANG]||REG.name.tr);
+let _regIntro=false,_regT=0;
+function tickRegion(dt,t){
+ if(REG._spark)REG._spark.opacity=.55+.35*Math.sin(t*2.3);
+ /* uzay aracı çukura inemesin */
+ if(REG.pit&&HELI.on){const d=Math.hypot(HELI.x-REG.pit.x,HELI.z-REG.pit.z);
+  if(d<REG.pit.r+2&&HELI.y<REG._rim+2.5){HELI.y=REG._rim+2.5;if(HELI.vy<0)HELI.vy=0}}
+ if(!started)return;
+ if(!_regIntro){_regIntro=true;if(!REG.def&&REG.fact)setTimeout(()=>infoToast(REG.fact[LANG]||REG.fact.tr,12),6500)}
+ _regT-=dt;if(_regT<=0){_regT=1;const b=document.querySelector('#vitals b');
+  if(b&&!REG.def&&b.textContent.indexOf('·')<0)b.textContent=b.textContent+' · '+regName()}
+}
+
 
 /* ================= 🎧 GERÇEK MARS SESLERİ (NASA) =================
    Dosyalar assets/audio/ klasöründe; yoksa sessizce atlanır (oyun eski sentetik rüzgârla devam eder).
@@ -2792,6 +2963,7 @@ function metSpot(){
   let ok=true;for(const v of VEH)if(Math.hypot(v.x-x,v.z-z)<v.r+10){ok=false;break}
   if(ok&&typeof BASES!=='undefined')for(const b of BASES)if(Math.hypot(b.x-x,b.z-z)<16||Math.hypot(b.padX-x,b.padZ-z)<8){ok=false;break}
   if(ok&&typeof LPOS!=='undefined'&&Math.hypot(LPOS.x-x,LPOS.z-z)<14)ok=false;
+  if(ok&&typeof regionBlocked==='function'&&regionBlocked(x,z))ok=false;
   if(ok)return {x,z}}
  return null}
 function metSpawn(){
@@ -2916,6 +3088,7 @@ huntHud.onclick=()=>{if(!HUNT.on&&started)huntStart()};
 function addFrag(x,z){
  if(HUNT.frags.length>=14)return;
  if(HUNT.frags.some(f=>Math.hypot(f.x-x,f.z-z)<6))return;
+ if(typeof regionBlocked==='function'&&regionBlocked(x,z))return;
  const r=Math.random(),k=r<.05?'k':r<.25?'i':'c';
  const g=new THREE.Group(),y=H(x,z);g.position.set(x,y+.16,z);
  const rock=new THREE.Mesh(_hGeo,_hMat[k]);rock.rotation.set(Math.random()*3,Math.random()*3,0);rock.castShadow=true;g.add(rock);
@@ -3193,7 +3366,7 @@ rideBtn.onclick=()=>{
 /* ================= Döngü ================= */
 const MP=createMultiplayer({
  THREE,scene,camera,LBL,LBL_SCALE,
- planet:'mars',
+ planet:'mars'+(REG.def?'':'-'+REG.id),
  buildRover:buildMER,
  buildHeli:buildHeli,
  getLang:()=>LANG,
@@ -3404,7 +3577,7 @@ function frame(){
   if(RIDE.on){
    /* koltukta oturuyor: açık kokpitte görünür biçimde üstte, bacaklar öne uzanmış */
    const lg=KID.userData.legs,ar=KID.userData.arms;
-   for(const l of lg){l.hip.rotation.x=1.32;l.knee.rotation.x=-0.85}
+   for(const l of lg){l.hip.rotation.x=KID.userData.avatar?-1.32:1.32;l.knee.rotation.x=-0.85}
    const stOff=RIDE.steer*0.12;
    ar[0].sh.rotation.x=-0.95+stOff;ar[0].sh.rotation.z=.18;ar[0].el.rotation.x=-0.55;
    ar[1].sh.rotation.x=-0.95-stOff;ar[1].sh.rotation.z=-.18;ar[1].el.rotation.x=-0.55;
