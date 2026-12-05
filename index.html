@@ -3081,6 +3081,12 @@ document.querySelectorAll("nav button").forEach(b => {
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 });
+/* uygulama kısayolları: ?tab=simSec gibi */
+try {
+  const qt = new URLSearchParams(location.search).get("tab");
+  const tb = qt && document.querySelector('nav button[data-tab="' + qt.replace(/[^\w]/g, "") + '"]');
+  if (tb) setTimeout(() => tb.click(), 0);
+} catch (e) {}
 
 /* --- modal --- */
 const modalBg = document.getElementById("modalBg");
@@ -5699,7 +5705,7 @@ i18nTree(document.body);
     if (b) load(b.dataset.sim);
   };
 
-  const SIM_VER = "15918bf7";
+  const SIM_VER = "f801d543";
   const SIM_CACHE = {};
   function decode(id) {
     if (!SIM_CACHE[id]) SIM_CACHE[id] = fetch("sim/" + id + ".html?v=" + SIM_VER).then(r => r.ok ? r.text() : "").catch(() => "");
@@ -6377,7 +6383,7 @@ i18nTree(document.body);
       <button id="arReal" class="on">🏠 ${L("Real size", "Gerçek boyut")}<small>1:1</small></button>
       <button id="arMini">📏 ${L("Desk size", "Sıra boyu")}<small>~35 cm</small></button></div>
       <div class="ar-info" id="arInfo"></div><div id="arWarn"></div>
-      <div class="ar-tip">${L("📱 On a phone or tablet: tap “Place in my room”, slowly move the camera over the floor or desk, then tap to place it. Walk around it and look inside!<br>💻 On a computer: drag to rotate, scroll to zoom.<br>AR works on ARCore Android phones (Chrome) and on iPhone/iPad (Safari).", "📱 Telefonda ya da tablette: “Odama yerleştir”e dokun, kamerayı yere ya da sıraya doğru yavaşça gezdir, sonra yerleştir. Etrafında dolaş, yaklaş, içine bak!<br>💻 Bilgisayarda: sürükleyerek döndür, tekerlekle yakınlaştır.<br>AR, ARCore destekli Android telefonlarda (Chrome) ve iPhone/iPad'de (Safari) çalışır.")}</div>
+      <div class="ar-tip">${L("📱 On a phone or tablet: tap “Place in my room”, slowly move the camera over the floor or desk, then tap to place it. Walk around it and look inside!<br>💻 On a computer: drag to rotate, scroll to zoom.<br>AR works on ARCore Android phones (Chrome) and on iPhone/iPad (Safari).<br>🔒 The first time, your phone asks to use the camera: tap “Allow”. The camera image stays on your phone and is never sent anywhere.", "📱 Telefonda ya da tablette: “Odama yerleştir”e dokun, kamerayı yere ya da sıraya doğru yavaşça gezdir, sonra yerleştir. Etrafında dolaş, yaklaş, içine bak!<br>💻 Bilgisayarda: sürükleyerek döndür, tekerlekle yakınlaştır.<br>AR, ARCore destekli Android telefonlarda (Chrome) ve iPhone/iPad'de (Safari) çalışır.<br>🔒 İlk seferde telefonun kamera izni ister: “İzin ver”e dokun. Kamera görüntüsü telefonunda kalır, hiçbir yere gönderilmez.")}</div>
       <div class="ar-credit">${L("3D models: NASA 3D Resources (public domain).", "3D modeller: NASA 3D Resources (kamu malı).")}</div></div></div>`;
   const view = document.getElementById("arView");
   function info() {

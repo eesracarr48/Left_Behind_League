@@ -2802,9 +2802,9 @@ function metSpawn(){
   /* iz, bakılan yönü yandan kesecek şekilde gelsin: görüş yönüne dik bir yerden */
   const cf=new THREE.Vector3();camera.getWorldDirection(cf);cf.y=0;cf.normalize();const sg=Math.random()<.5?-1:1;
   m.sx=s.x+cf.z*sg*95+cf.x*40;m.sz=s.z-cf.x*sg*95+cf.z*40;m.sy=m.y+70;m.fall=1.8;
-  m.head=new THREE.Sprite(new THREE.SpriteMaterial({map:_metGlow,blending:THREE.AdditiveBlending,depthWrite:false,transparent:true}));m.head.scale.setScalar(9);scene.add(m.head);
+  m.head=new THREE.Sprite(new THREE.SpriteMaterial({map:_metGlow,blending:THREE.AdditiveBlending,depthWrite:false,transparent:true}));m.head.scale.setScalar(4);scene.add(m.head);
   const tg=new THREE.BufferGeometry();tg.setAttribute('position',new THREE.BufferAttribute(new Float32Array(6),3));
-  m.trail=new THREE.Line(tg,new THREE.LineBasicMaterial({color:0xffc27a,transparent:true,opacity:.9,blending:THREE.AdditiveBlending,depthWrite:false}));m.trail.frustumCulled=false;scene.add(m.trail);
+  m.trail=new THREE.Line(tg,new THREE.LineBasicMaterial({color:0xffc27a,transparent:true,opacity:.55,blending:THREE.AdditiveBlending,depthWrite:false}));m.trail.frustumCulled=false;scene.add(m.trail);
   infoToast(mtt('look'),3);
  }else m.fall=0;
  METEO.live.push(m)}
@@ -2824,7 +2824,7 @@ function metImpact(m){
  /* yeni krater */
  const r=1.6+Math.random()*1.6,cr=new THREE.Mesh(new THREE.CircleGeometry(r,28),new THREE.MeshBasicMaterial({map:_craterTex,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-3}));
  cr.rotation.x=-Math.PI/2;cr.position.set(m.x,m.y+.05,m.z);scene.add(cr);METEO.craters.push(cr);
- if(typeof HUNT!=='undefined'&&HUNT.on){const n=1+Math.floor(Math.random()*3);for(let i=0;i<n;i++){const a=Math.random()*6.283,d=1.4+Math.random()*2.6;addFrag(m.x+Math.cos(a)*d,m.z+Math.sin(a)*d)}}
+ if(typeof HUNT!=='undefined'&&HUNT.on){const n=Math.random()<.7?1:2;for(let i=0;i<n;i++){const a=Math.random()*6.283,d=2.5+Math.random()*4;addFrag(m.x+Math.cos(a)*d,m.z+Math.sin(a)*d)}}
  if(METEO.craters.length>10){const o=METEO.craters.shift();scene.remove(o);o.geometry.dispose();o.material.dispose()}
  /* sarsıntı + ses (Mars). Ay'da ses yok. */
  if(!SHIP_MOON){try{if(typeof msndOnce==='function'&&MSND.buf&&MSND.buf.quake){msndOnce('quake',.7)}else footstep(true)}catch(e){}
@@ -2841,13 +2841,13 @@ function tickMeteors(dt){
   if(!m.hit){
    if(m.fall<=0){metImpact(m);continue}
    const k=Math.min(1,m.t/m.fall),x=m.sx+(m.x-m.sx)*k,y=m.sy+(m.y-m.sy)*k,z=m.sz+(m.z-m.sz)*k;
-   m.head.position.set(x,y,z);m.head.scale.setScalar(8+k*6);
+   m.head.position.set(x,y,z);m.head.scale.setScalar(3.5+k*2.5);
    const tp=m.trail.geometry.attributes.position,b=Math.max(0,k-.22);
    tp.setXYZ(0,x,y,z);tp.setXYZ(1,m.sx+(m.x-m.sx)*b,m.sy+(m.y-m.sy)*b,m.sz+(m.z-m.sz)*b);tp.needsUpdate=true;
    if(k>=1){scene.remove(m.head);scene.remove(m.trail);m.head.material.dispose();m.trail.geometry.dispose();m.trail.material.dispose();m.head=m.trail=null;metImpact(m)}
    continue}
   /* çarpma sonrası */
-  const f=m.flash;if(f){const a=Math.max(0,1-m.t/.45);f.material.opacity=a;f.scale.setScalar(6+m.t*45);if(a<=0){scene.remove(f);f.material.dispose();m.flash=null}}
+  const f=m.flash;if(f){const a=Math.max(0,1-m.t/.45);f.material.opacity=a*.7;f.scale.setScalar(3+m.t*16);if(a<=0){scene.remove(f);f.material.dispose();m.flash=null}}
   if(m.pts){const pa=m.pts.geometry.attributes.position;let alive=0;
    for(let j=0;j<m.vel.length;j++){const v=m.vel[j];let px=pa.getX(j),py=pa.getY(j),pz=pa.getZ(j);const gy=H(px,pz);
     if(py>gy+.05||v[1]>0){v[1]-=G*dt;if(!SHIP_MOON){const d=Math.max(0,1-dt*1.4);v[0]*=d;v[2]*=d;v[1]*=Math.max(0,1-dt*.6)}
@@ -2887,10 +2887,10 @@ en:{
  endT:'⏱ Time is up!',score:'Score',best:'Best',newBest:'🏆 New record!',again:'Play again',close:'Close',
  note:'Real meteorite hunters work like this too: they watch the fall and search for pieces. Soon you will be able to race friends in the same room!'}};
 const hux=k=>(HUX[LANG]||HUX.tr)[k];
-const _hGeo=new THREE.IcosahedronGeometry(.24,0),_beamGeo=new THREE.CylinderGeometry(.16,.16,9,8,1,true);_beamGeo.translate(0,4.5,0);
+const _hGeo=new THREE.IcosahedronGeometry(.24,0),_beamGeo=new THREE.CylinderGeometry(.035,.06,3.2,6,1,true);_beamGeo.translate(0,1.6,0);
 const _hMat={},_bMat={};
-for(const k in HTY){_hMat[k]=new THREE.MeshStandardMaterial({color:HTY[k].col,roughness:k==='i'?.3:.9,metalness:k==='i'?.9:.05,flatShading:true,emissive:HTY[k].beam,emissiveIntensity:.12});
- _bMat[k]=new THREE.MeshBasicMaterial({color:HTY[k].beam,transparent:true,opacity:.45,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide})}
+for(const k in HTY){_hMat[k]=new THREE.MeshStandardMaterial({color:HTY[k].col,roughness:k==='i'?.3:.9,metalness:k==='i'?.9:.05,flatShading:true,emissive:HTY[k].beam,emissiveIntensity:.05});
+ _bMat[k]=new THREE.MeshBasicMaterial({color:HTY[k].beam,transparent:true,opacity:.2,depthWrite:false,side:THREE.DoubleSide})}
 {const st=document.createElement('style');st.textContent=`
 #huntHud{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:35;padding:10px 18px;border-radius:999px;border:2px solid #ffd166;background:rgba(20,14,4,.82);color:#fff;font:800 15px/1.2 system-ui,sans-serif;cursor:pointer;white-space:nowrap;box-shadow:0 6px 20px rgba(0,0,0,.45)}
 #huntHud.run{cursor:default;border-color:#7fe3ff;background:rgba(6,14,28,.86);font-variant-numeric:tabular-nums}
@@ -2914,7 +2914,8 @@ const huntEnd=document.createElement('div');huntEnd.id='huntEnd';document.body.a
 function huntIdleText(){huntHud.className='';huntHud.textContent=hux('btn')+(HUNT.best?`  ·  ${hux('best')}: ${HUNT.best}`:'')}
 huntHud.onclick=()=>{if(!HUNT.on&&started)huntStart()};
 function addFrag(x,z){
- if(HUNT.frags.length>=40)return;
+ if(HUNT.frags.length>=14)return;
+ if(HUNT.frags.some(f=>Math.hypot(f.x-x,f.z-z)<6))return;
  const r=Math.random(),k=r<.05?'k':r<.25?'i':'c';
  const g=new THREE.Group(),y=H(x,z);g.position.set(x,y+.16,z);
  const rock=new THREE.Mesh(_hGeo,_hMat[k]);rock.rotation.set(Math.random()*3,Math.random()*3,0);rock.castShadow=true;g.add(rock);
@@ -2924,7 +2925,7 @@ function clearFrags(){for(const f of HUNT.frags)scene.remove(f.g);HUNT.frags.len
 function huntStart(){
  clearFrags();HUNT.on=true;HUNT.t=HUNT.dur;HUNT.score=0;HUNT.cnt={c:0,i:0,k:0};HUNT.next=3;
  /* başlangıçta yakında birkaç eski düşüşün parçaları */
- const px=P.x,pz=P.z;for(let i=0;i<5;i++){for(let k=0;k<8;k++){const a=Math.random()*6.283,d=14+Math.random()*26,x=px+Math.cos(a)*d,z=pz+Math.sin(a)*d;
+ const px=P.x,pz=P.z;for(let i=0;i<3;i++){for(let k=0;k<8;k++){const a=Math.random()*6.283,d=22+Math.random()*38,x=px+Math.cos(a)*d,z=pz+Math.sin(a)*d;
   if(VEH.every(v=>Math.hypot(v.x-x,v.z-z)>v.r+3)&&(typeof SOLIDS==='undefined'||SOLIDS.every(c=>Math.hypot(c.x-x,c.z-z)>1.2))){addFrag(x,z);break}}}
  infoToast(hux('start'),5);
 }
@@ -2950,11 +2951,11 @@ function tickHunt(dt,t){
  if(!HUNT.on){if(!huntHud.textContent)huntIdleText();return}
  HUNT.t-=dt;
  /* sık göktaşı düşüşü */
- HUNT.next-=dt;if(HUNT.next<=0){HUNT.next=7+Math.random()*5;try{metSpawn()}catch(e){}}
+ HUNT.next-=dt;if(HUNT.next<=0){HUNT.next=13+Math.random()*7;try{metSpawn()}catch(e){}}
  /* parçalar: hafif dönme + ışın nabzı; toplama */
+ for(const k in _bMat)_bMat[k].opacity=.13+.07*Math.sin(t*2);
  const walking=!HELI.on,lim=RIDE.on?2.6:1.7;
- for(let i=HUNT.frags.length-1;i>=0;i--){const f=HUNT.frags[i];f.g.children[0].rotation.y+=dt*.8;f.g.children[1].material.opacity=.3+.2*Math.sin(t*3+f.ph);
-  const d=Math.hypot(f.x-P.x,f.z-P.z);
+ for(let i=HUNT.frags.length-1;i>=0;i--){const f=HUNT.frags[i];f.g.children[0].rotation.y+=dt*.8;const d=Math.hypot(f.x-P.x,f.z-P.z);f.g.children[1].visible=d>7;
   if(d<lim){if(walking){HUNT.score+=HTY[f.k].p;HUNT.cnt[f.k]++;scene.remove(f.g);HUNT.frags.splice(i,1);huntDing(f.k);
     huntPlus.textContent='+'+HTY[f.k].p;huntPlus.style.transition='none';huntPlus.style.bottom='70px';huntPlus.style.opacity='1';
     requestAnimationFrame(()=>{huntPlus.style.transition='opacity .6s .3s,bottom .9s';huntPlus.style.bottom='130px';huntPlus.style.opacity='0'});

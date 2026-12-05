@@ -10,10 +10,118 @@
   "orientation": "any",
   "background_color": "#0b1026",
   "theme_color": "#0b1026",
-  "categories": ["education", "games", "kids"],
+  "categories": [
+    "education",
+    "games",
+    "kids"
+  ],
   "icons": [
-    { "src": "assets/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "assets/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "assets/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    {
+      "src": "assets/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "dir": "ltr",
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
+  "prefer_related_applications": false,
+  "launch_handler": {
+    "client_mode": "focus-existing"
+  },
+  "shortcuts": [
+    {
+      "name": "Simülasyon (Ay / Mars)",
+      "short_name": "Simülasyon",
+      "url": "./?tab=simSec",
+      "icons": [
+        {
+          "src": "assets/icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Kahramanlar",
+      "short_name": "Kahramanlar",
+      "url": "./?tab=heroes",
+      "icons": [
+        {
+          "src": "assets/icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "3D Modeller ve Odaya Yerleştir",
+      "short_name": "3D / AR",
+      "url": "./?tab=models3d",
+      "icons": [
+        {
+          "src": "assets/icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Harita",
+      "short_name": "Harita",
+      "url": "./?tab=mapSec",
+      "icons": [
+        {
+          "src": "assets/icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "assets/shots/s1-heroes.jpg",
+      "sizes": "800x1600",
+      "type": "image/jpeg",
+      "form_factor": "narrow",
+      "label": "Kahramanlar"
+    },
+    {
+      "src": "assets/shots/s3-models.jpg",
+      "sizes": "800x1600",
+      "type": "image/jpeg",
+      "form_factor": "narrow",
+      "label": "3D Modeller"
+    },
+    {
+      "src": "assets/shots/s2-build.jpg",
+      "sizes": "800x1600",
+      "type": "image/jpeg",
+      "form_factor": "narrow",
+      "label": "Kendi kahramanını tasarla"
+    },
+    {
+      "src": "assets/shots/w1-heroes.jpg",
+      "sizes": "1280x720",
+      "type": "image/jpeg",
+      "form_factor": "wide",
+      "label": "Geride Kalanlar Ligi"
+    }
   ]
 }
