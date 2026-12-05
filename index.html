@@ -243,6 +243,30 @@ textarea{width:100%; font:inherit; font-size:16px; padding:11px 12px; border-rad
 
 
 /* ---- 3D Models & Sketchfab Embed ---- */
+/* ---- 📱 AR: modeli odana yerleştir ---- */
+.ar-studio{margin-top:28px;background:var(--card);border-radius:var(--radius,18px);padding:20px;border:2px solid var(--accent,#ff7a3d)}
+.ar-studio h3{margin:0 0 4px;font-size:24px;color:var(--accent)}
+.ar-studio .ar-lead{margin:0 0 12px;opacity:.9}
+.ar-pick{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.ar-pick button{padding:8px 14px;border-radius:999px;border:2px solid var(--line,#2d3a7a);background:transparent;color:inherit;font-weight:700;cursor:pointer;font-size:14px}
+.ar-pick button.on{background:var(--accent,#ff7a3d);border-color:var(--accent,#ff7a3d);color:#fff}
+.ar-grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:16px;align-items:stretch}
+@media (max-width:820px){.ar-grid{grid-template-columns:1fr}}
+.ar-view{position:relative;height:440px;border-radius:16px;overflow:hidden;border:3px solid var(--line,#2d3a7a);background:radial-gradient(ellipse at 50% 30%,#24356b 0%,#070b1a 75%)}
+html[data-theme="mars"] .ar-view{background:radial-gradient(ellipse at 50% 25%,#3d1b14 0%,#120807 75%)}
+.ar-view model-viewer{width:100%;height:100%;--poster-color:transparent}
+.ar-load{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-weight:700;opacity:.85;pointer-events:none}
+.ar-btn{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);padding:14px 22px;border-radius:999px;border:0;background:linear-gradient(135deg,#ff7a3d,#d8552f);color:#fff;font-weight:800;font-size:17px;box-shadow:0 6px 20px rgba(0,0,0,.4);cursor:pointer;white-space:nowrap}
+.ar-side{display:flex;flex-direction:column;gap:10px}
+.ar-size{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ar-size button{padding:12px 8px;border-radius:14px;border:2px solid var(--line,#2d3a7a);background:transparent;color:inherit;font-weight:800;cursor:pointer;line-height:1.25}
+.ar-size button small{display:block;font-weight:600;opacity:.8;font-size:12px}
+.ar-size button.on{border-color:var(--accent,#ff7a3d);background:rgba(255,122,61,.15)}
+.ar-info{font-size:14px;line-height:1.5}.ar-info b{color:var(--accent)}
+.ar-tip{font-size:13px;opacity:.85;background:rgba(255,255,255,.06);border-radius:12px;padding:10px 12px;line-height:1.45}
+.ar-warn{font-size:13px;background:rgba(255,209,102,.14);border:1px solid rgba(255,209,102,.5);border-radius:12px;padding:8px 10px}
+.ar-credit{font-size:11.5px;opacity:.7}
+
 .models-grid{display:grid; grid-template-columns:1fr; gap:20px}
 .model-card{background:var(--card); border-radius:var(--radius); padding:20px; border:2px solid var(--line,#2d3a7a)}
 .model-card h3{margin:0 0 6px; font-size:24px; color:var(--accent)}
@@ -1629,6 +1653,7 @@ html[data-view="mobile"] .sa-bars{flex:none; height:56px}
     <p class="lead" id="models3dLead">Rotate, zoom and inspect the real spacecraft and rovers left behind on the Moon and Mars in 360° 3D.</p>
     <div class="chips" id="model3dTabs" style="margin-bottom:16px"></div>
     <div id="model3dViewer"></div>
+    <div id="arStudio" class="ar-studio"></div>
   </section>
 
   <!-- SECTION — Simulation (Ay + Mars simülasyonları değiştirilmeden iframe içinde çalışır; kod: en alttaki "simSec" bloğu) -->
@@ -5589,7 +5614,11 @@ i18nTree(document.body);
     const viewMob = document.documentElement.dataset.view === "mobile";
     const coarse = window.matchMedia && window.matchMedia("(hover:none) and (pointer:coarse)").matches;
     const narrow = window.innerWidth <= 900;
-    return viewMob || coarse || narrow;
+    /* tabletler (kalemli Android tabletler ve iPad dahil) bazen "fare var" diye görünür: onları da dokunmatik say */
+    const ua = navigator.userAgent || "";
+    const tablet = /android|ipad|tablet|silk|kindle|playbook/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1) ||
+      (navigator.maxTouchPoints > 1 && window.matchMedia && window.matchMedia("(any-pointer:coarse)").matches && !window.matchMedia("(any-hover:hover)").matches);
+    return viewMob || coarse || narrow || tablet;
   }
 
   function syncTouchMode() {
@@ -5670,7 +5699,7 @@ i18nTree(document.body);
     if (b) load(b.dataset.sim);
   };
 
-  const SIM_VER = "mp-v1";
+  const SIM_VER = "15918bf7";
   const SIM_CACHE = {};
   function decode(id) {
     if (!SIM_CACHE[id]) SIM_CACHE[id] = fetch("sim/" + id + ".html?v=" + SIM_VER).then(r => r.ok ? r.text() : "").catch(() => "");
@@ -6274,12 +6303,14 @@ i18nTree(document.body);
 <script>
 /* PWA: kurulabilir uygulama + çevrimdışı kayıt */
 (function () {
-  if ("serviceWorker" in navigator && location.protocol !== "file:")
-    addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+  /* hemen kaydet (sayfanın tüm resimlerini beklemeden): "Uygulamayı yükle" çok daha erken çıkar */
+  if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").catch(() => {});
   let deferred = null;
   const tr = () => (document.documentElement.lang || "").toLowerCase().startsWith("tr");
   const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const android = /android/i.test(navigator.userAgent);
+  const canPrompt = "onbeforeinstallprompt" in window;
   function btn() {
     const box = document.querySelector(".topctl"); if (!box || standalone) return;
     let b = document.getElementById("installBtn");
@@ -6289,12 +6320,15 @@ i18nTree(document.body);
   function hide() { const b = document.getElementById("installBtn"); if (b) b.remove(); }
   function go() {
     if (deferred) { deferred.prompt(); deferred.userChoice.finally(() => { deferred = null; hide(); }); }
+    else if (android || canPrompt) alert(tr() ? (android ? "Chrome menüsünü (⋮) aç ve \"Uygulamayı yükle\" ya da \"Ana ekrana ekle\"yi seç." : "Adres çubuğunun sağındaki yükle simgesine (⊕) tıkla ya da tarayıcı menüsünden \"Uygulamayı yükle\"yi seç.")
+                                           : (android ? "Open the Chrome menu (⋮) and choose \"Install app\" or \"Add to Home screen\"." : "Click the install icon (⊕) at the right of the address bar, or choose \"Install app\" in the browser menu."));
     else if (ios) alert(tr() ? "iPhone / iPad: Safari'de Paylaş (□↑) düğmesine dokun, sonra \"Ana Ekrana Ekle\"yi seç."
                              : "iPhone / iPad: tap Share (□↑) in Safari, then choose \"Add to Home Screen\".");
   }
   addEventListener("beforeinstallprompt", e => { e.preventDefault(); deferred = e; btn(); });
   addEventListener("appinstalled", hide);
-  if (ios && !standalone) addEventListener("load", () => setTimeout(btn, 400));
+  /* düğme hemen görünsün; tarayıcının kurulum penceresi hazır olunca ona bağlanır */
+  if (!standalone && (ios || android || canPrompt)) { if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", btn); else btn(); }
 })();
 </script>
 <script>
@@ -6311,6 +6345,81 @@ i18nTree(document.body);
   new IntersectionObserver(es => { for (const e of es) vis = e.isIntersecting && e.intersectionRatio > 0.12; apply(); }, { threshold: [0, 0.12, 0.3, 0.6] }).observe(box);
   document.addEventListener("visibilitychange", apply);
   setInterval(apply, 1000);
+})();
+</script>
+<script>
+/* 📱 AR: NASA'nın 3D modellerini telefon kamerasıyla odaya / sıranın üstüne yerleştir (<model-viewer>)
+   Modeller: NASA 3D Resources (kamu malı), gerçek boyuta ölçeklendi. "-mini" dosyaları ~35 cm'lik sıra boyu kopyalar. */
+(function () {
+  const box = document.getElementById("arStudio"); if (!box) return;
+  const tr = () => (document.documentElement.lang || "").toLowerCase().startsWith("tr");
+  const L = (en, t) => (tr() ? t : en);
+  const M = [
+    { id: "perseverance", n: ["Perseverance", "Perseverance"], w: "Mars", d: ["about 3 m long, 2.7 m wide, 2.2 m tall", "yaklaşık 3 m uzun, 2,7 m geniş, 2,2 m yüksek"],
+      f: ["Ingenuity's partner. Since 2021 it collects rock samples in Jezero Crater and carries the microphones that recorded the sounds of Mars.", "Ingenuity'nin yol arkadaşı. 2021'den beri Jezero Krateri'nde kaya örnekleri topluyor; Mars'ın seslerini kaydeden mikrofonlar da onda."] },
+    { id: "ingenuity", n: ["Ingenuity", "Ingenuity"], w: "Mars", d: ["rotor about 1.2 m wide, about 0.5 m tall", "pervanesi yaklaşık 1,2 m, boyu yaklaşık 0,5 m"],
+      f: ["The first aircraft to fly on another planet: 72 flights. It weighs only 1.8 kg, about as much as a bottle of water and a half.", "Başka bir gezegende uçan ilk araç: 72 uçuş. Sadece 1,8 kg; bir buçuk şişe su kadar."] },
+    { id: "insight", n: ["InSight", "InSight"], w: "Mars", d: ["about 6 m wide with its solar panels open", "güneş panelleri açıkken yaklaşık 6 m genişlik"],
+      f: ["It listened to Mars with a seismometer and detected more than 1,300 marsquakes.", "Mars'ı bir sismometreyle dinledi ve 1.300'den fazla Mars depremi algıladı."] },
+    { id: "opportunity", n: ["Opportunity (Spirit's twin)", "Opportunity (Spirit'in ikizi)"], w: "Mars", d: ["about 1.6 m long, 2.3 m wide, 1.5 m tall", "yaklaşık 1,6 m uzun, 2,3 m geniş, 1,5 m yüksek"],
+      f: ["Built for 90 days, it explored for more than 14 years. Spirit was exactly the same rover.", "90 gün için yapıldı, 14 yıldan fazla keşif yaptı. Spirit de tıpatıp aynı araçtı."] },
+    { id: "viking", n: ["Viking Lander", "Viking iniş aracı"], w: "Mars", d: ["about 3 m wide, 2 m tall", "yaklaşık 3 m geniş, 2 m yüksek"],
+      f: ["In 1976 Viking 1 and 2 were the first spacecraft to work on the surface of Mars.", "1976'da Viking 1 ve 2, Mars yüzeyinde çalışan ilk araçlar oldu."] },
+    { id: "apollo-lm", n: ["Apollo Lunar Module", "Apollo Ay Modülü (Kartal)"], w: "Moon", d: ["about 7 m tall, 9.4 m wide with its legs", "yaklaşık 7 m yüksek, ayaklarıyla 9,4 m geniş"],
+      f: ["The Eagle that landed Apollo 11 on the Moon in 1969. Its lower half is still there today.", "1969'da Apollo 11'i Ay'a indiren Kartal. Alt yarısı bugün hâlâ orada duruyor."], big: true }
+  ];
+  let cur = M[0], mini = false, loaded = false;
+  box.innerHTML = `<h3>📱 ${L("Place it in your room (AR)", "Odana yerleştir (Artırılmış Gerçeklik)")}</h3>
+    <p class="ar-lead">${L("Use your phone camera to put real NASA 3D models in your room or on your school desk, at real size or desk size.", "Telefonunun kamerasıyla gerçek NASA 3D modellerini odana ya da okul sıranın üstüne koy: gerçek boyutta ya da sıra boyunda.")}</p>
+    <div class="ar-pick" id="arPick">${M.map((m, i) => `<button data-i="${i}" class="${i ? "" : "on"}">${m.w === "Moon" ? "🌕" : "🔴"} ${L(m.n[0], m.n[1])}</button>`).join("")}</div>
+    <div class="ar-grid"><div class="ar-view" id="arView"><div class="ar-load" id="arLoad">⏳ ${L("Loading 3D model…", "3D model yükleniyor…")}</div></div>
+    <div class="ar-side"><div class="ar-size">
+      <button id="arReal" class="on">🏠 ${L("Real size", "Gerçek boyut")}<small>1:1</small></button>
+      <button id="arMini">📏 ${L("Desk size", "Sıra boyu")}<small>~35 cm</small></button></div>
+      <div class="ar-info" id="arInfo"></div><div id="arWarn"></div>
+      <div class="ar-tip">${L("📱 On a phone or tablet: tap “Place in my room”, slowly move the camera over the floor or desk, then tap to place it. Walk around it and look inside!<br>💻 On a computer: drag to rotate, scroll to zoom.<br>AR works on ARCore Android phones (Chrome) and on iPhone/iPad (Safari).", "📱 Telefonda ya da tablette: “Odama yerleştir”e dokun, kamerayı yere ya da sıraya doğru yavaşça gezdir, sonra yerleştir. Etrafında dolaş, yaklaş, içine bak!<br>💻 Bilgisayarda: sürükleyerek döndür, tekerlekle yakınlaştır.<br>AR, ARCore destekli Android telefonlarda (Chrome) ve iPhone/iPad'de (Safari) çalışır.")}</div>
+      <div class="ar-credit">${L("3D models: NASA 3D Resources (public domain).", "3D modeller: NASA 3D Resources (kamu malı).")}</div></div></div>`;
+  const view = document.getElementById("arView");
+  function info() {
+    document.getElementById("arInfo").innerHTML = `<b>${L(cur.n[0], cur.n[1])}</b> · ${L("real size", "gerçek boyutu")}: ${L(cur.d[0], cur.d[1])}<br>${L(cur.f[0], cur.f[1])}`;
+    document.getElementById("arWarn").innerHTML = cur.big && !mini ? `<div class="ar-warn">⚠️ ${L("At real size it will not fit in a room: try it in the schoolyard, or choose desk size!", "Gerçek boyutta odaya sığmaz: okul bahçesinde dene ya da sıra boyunu seç!")}</div>` : "";
+  }
+  function show() {
+    const mv = view.querySelector("model-viewer");
+    const src = `assets/models/${cur.id}${mini ? "-mini" : ""}.glb`;
+    document.getElementById("arLoad").style.display = "flex";
+    if (mv) { mv.setAttribute("src", src); mv.setAttribute("alt", L(cur.n[0], cur.n[1])); }
+    else {
+      view.insertAdjacentHTML("beforeend", `<model-viewer src="${src}" alt="${L(cur.n[0], cur.n[1])}" camera-controls touch-action="pan-y" auto-rotate auto-rotate-delay="1500"
+        shadow-intensity="1" exposure="1.05" environment-image="neutral" interaction-prompt="none"
+        ar ar-modes="webxr scene-viewer quick-look" ar-placement="floor" ar-scale="fixed">
+        <button slot="ar-button" class="ar-btn">📱 ${L("Place in my room", "Odama yerleştir")}</button></model-viewer>`);
+      const m = view.querySelector("model-viewer");
+      m.addEventListener("load", () => { document.getElementById("arLoad").style.display = "none"; });
+      m.addEventListener("error", () => { document.getElementById("arLoad").textContent = L("The model could not be loaded.", "Model yüklenemedi."); });
+      m.addEventListener("ar-status", e => { if (e.detail.status === "failed") alert(L("AR could not start on this device. You can still explore the model on screen.", "Bu cihazda AR başlatılamadı. Modeli ekranda yine de inceleyebilirsin.")); });
+    }
+    info();
+  }
+  function ensure() {
+    if (loaded) return; loaded = true;
+    const sc = document.createElement("script"); sc.type = "module"; sc.src = "assets/lib/model-viewer.min.js";
+    sc.onload = show; sc.onerror = () => { document.getElementById("arLoad").textContent = L("3D viewer could not be loaded.", "3D görüntüleyici yüklenemedi."); };
+    document.head.appendChild(sc);
+  }
+  document.getElementById("arPick").addEventListener("click", e => {
+    const b = e.target.closest("button[data-i]"); if (!b) return;
+    document.querySelectorAll("#arPick button").forEach(x => x.classList.toggle("on", x === b));
+    cur = M[+b.dataset.i]; ensure(); if (window.customElements && customElements.get("model-viewer")) show();
+  });
+  const setSize = m => { mini = m; document.getElementById("arReal").classList.toggle("on", !m); document.getElementById("arMini").classList.toggle("on", m);
+    if (customElements.get("model-viewer")) show(); else info(); };
+  document.getElementById("arReal").onclick = () => setSize(false);
+  document.getElementById("arMini").onclick = () => setSize(true);
+  info();
+  /* görüntüleyiciyi (1 MB) ancak bu bölüm ekrana gelince indir */
+  if ("IntersectionObserver" in window) new IntersectionObserver((es, o) => { if (es.some(e => e.isIntersecting)) { ensure(); o.disconnect(); } }, { rootMargin: "200px" }).observe(box);
+  else ensure();
 })();
 </script>
 </body>

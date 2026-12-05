@@ -1,6 +1,9 @@
-const VERSION = "lbl-mp-v1";
-const CORE = ["./", "./index.html", "./sim/moon.html?v=mp-v1", "./sim/mars.html?v=mp-v1", "./assets/lib/lbl-multiplayer.js", "./manifest.json",
-  "./assets/icons/icon-192.png", "./assets/icons/icon-512.png", "./assets/lib/three.module.min.js"];
+/* Geride Kalanlar Ligi · service worker
+   Sayfalar: önce internet, yoksa kayıtlı kopya. Resim/ikon/3D kütüphane: önce kayıtlı kopya. */
+const VERSION = "lbl-9c8f4764";
+const CORE = ["./", "./index.html", "./manifest.json", "./assets/icons/icon-192.png", "./assets/icons/icon-512.png"];
+/* büyük dosyalar kurulumu bekletmesin: uygulama hazır olduktan sonra arka planda kaydedilir */
+const LATER = ["./sim/moon.html?v=15918bf7", "./sim/mars.html?v=15918bf7", "./assets/lib/three.module.min.js", "./assets/lib/lbl-multiplayer.js"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(CORE)).then(() => self.skipWaiting()));
@@ -8,6 +11,7 @@ self.addEventListener("install", e => {
 self.addEventListener("activate", e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSION).map(k => caches.delete(k))))
     .then(() => self.clients.claim()));
+  caches.open(VERSION).then(c => LATER.forEach(u => c.add(u).catch(() => {})));
 });
 
 function putCopy(req, res) {
@@ -18,7 +22,7 @@ self.addEventListener("fetch", e => {
   const req = e.request;
   if (req.method !== "GET") return;
   const url = new URL(req.url);
-  if (/goatcounter|gc\.zgo\.at|sketchfab|firebaseio\.com|firebasedatabase\.app|www\.gstatic\.com/.test(url.host) || url.pathname.endsWith("firebase-config.js")) return;       
+  if (/goatcounter|gc\.zgo\.at|sketchfab|firebaseio\.com|firebasedatabase\.app|www\.gstatic\.com/.test(url.host) || url.pathname.endsWith("firebase-config.js")) return;   /* sayaç, dış 3D ve çok oyunculu sunucu: kayda alma */
   const sameOrigin = url.origin === self.location.origin;
   const isPage = req.mode === "navigate" || (sameOrigin && /\.html$/.test(url.pathname));
   if (isPage) {
