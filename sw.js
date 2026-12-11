@@ -1,6 +1,6 @@
 /* Geride Kalanlar Ligi · service worker
    Sayfalar: önce internet, yoksa kayıtlı kopya. Resim/ikon/3D kütüphane: önce kayıtlı kopya. */
-const VERSION = "lbl-22486e46";
+const VERSION = "lbl-a376d7df";
 const CORE = ["./", "./index.html", "./manifest.json", "./assets/icons/icon-192.png", "./assets/icons/icon-512.png"];
 /* büyük dosyalar kurulumu bekletmesin: uygulama hazır olduktan sonra arka planda kaydedilir */
 const LATER = ["./sim/moon.html?v=757a09cf", "./sim/mars.html?v=757a09cf", "./assets/lib/three.module.min.js", "./assets/lib/lbl-multiplayer.js"];
