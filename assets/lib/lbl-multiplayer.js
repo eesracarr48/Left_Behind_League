@@ -79,6 +79,35 @@ function escapeHtml(s) {
   }[m]));
 }
 
+/* ---------- Güvenlik: kelime filtresi ve kişisel bilgi maskesi ---------- */
+const BAD_WORDS = [
+  "amk","aq","amq","amina","amına","amcik","amcık","orospu","oç","pic","piç","sik","sikik","siktir","sikerim","yarrak","yarak","göt","gotveren","götveren",
+  "kahpe","pezevenk","ibne","puşt","pust","şerefsiz","serefsiz","salak","aptal","gerizekalı","gerizekali","mal","dangalak","ananı","anani","bok","sürtük","surtuk","fahişe","fahise","kaltak",
+  "fuck","fck","shit","bitch","bastard","dick","cock","pussy","asshole","slut","whore","nigger","nigga","retard","cunt","porn","sex","seks","nude","nudes"
+];
+const _norm = s => String(s).toLocaleLowerCase("tr").replace(/[1!|]/g, "i").replace(/0/g, "o").replace(/3/g, "e").replace(/4/g, "a").replace(/5/g, "s").replace(/[^a-zçğıöşü]/g, "");
+function cleanText(raw, max) {
+  let s = String(raw || "").replace(/[\u0000-\u001f]/g, " ").slice(0, max || 80);
+  /* e-posta, link, telefon gibi kişisel bilgiler */
+  s = s.replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, "***")
+       .replace(/(https?:\/\/|www\.)\S+/gi, "***")
+       .replace(/\b[\w-]+\.(com|net|org|tr|io|me|gg)\b\S*/gi, "***")
+       .replace(/(\+?\d[\d\s().-]{6,}\d)/g, "***")
+       .replace(/@\w{2,}/g, "***");
+  /* kelime kelime küfür kontrolü */
+  s = s.split(/(\s+)/).map(w => {
+    const n = _norm(w);
+    if (!n) return w;
+    return BAD_WORDS.some(b => n === b || (b.length >= 5 && n.includes(b))) ? "*".repeat(Math.min(6, w.length)) : w;
+  }).join("");
+  return s.trim();
+}
+function cleanName(raw) {
+  const s = String(raw || "").slice(0, 16);
+  const c = cleanText(s, 16);
+  return (!c || c !== s.trim()) ? "Kâşif" : c;
+}
+
 function injectStyles() {
   if (document.getElementById("lbl-mp-style")) return;
   const st = document.createElement("style");
@@ -104,6 +133,21 @@ function injectStyles() {
     #mpChatLog .msg b{color:#9fc4ff}
     #mpEmotes{display:flex;gap:4px;margin-bottom:6px}
     #mpEmotes button{flex:1;padding:4px 0;font-size:14px}
+    #mpPlayers .pl .act{display:flex;gap:3px;align-items:center}
+    #mpPlayers .pl .act button{padding:0 5px;font-size:11px;line-height:18px;background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.2)}
+    #mpPlayers .pl.muted{opacity:.5}
+    #mpInfo{font-size:11.5px;opacity:.85;margin-bottom:8px;line-height:1.4}
+    #mpPanel button.leave{background:rgba(239,68,68,.28);border-color:rgba(239,68,68,.5)}
+    #mpLive.off{display:none}
+    #mpRules{position:fixed;inset:0;z-index:80;background:rgba(3,6,14,.78);display:flex;align-items:center;justify-content:center;padding:16px;font:14px/1.5 "Segoe UI",system-ui,sans-serif;color:#eef4ff}
+    #mpRules .box{max-width:440px;width:100%;max-height:88vh;overflow:auto;background:#0d1426;border:1px solid rgba(150,190,255,.45);border-radius:16px;padding:18px 18px 14px;box-shadow:0 20px 50px rgba(0,0,0,.6)}
+    #mpRules h3{margin:0 0 8px;font-size:18px}
+    #mpRules ul{margin:6px 0 10px;padding-left:20px}#mpRules li{margin:3px 0}
+    #mpRules .btns{display:flex;gap:8px;justify-content:flex-end;margin-top:10px}
+    #mpRules button{padding:9px 14px;border-radius:10px;border:1px solid rgba(150,190,255,.45);background:rgba(255,255,255,.08);color:#fff;font:700 14px inherit;font-family:inherit;cursor:pointer}
+    #mpRules button.ok{background:#3b82f6;border-color:#3b82f6}
+    #mpRules a{color:#9fc4ff}
+    #mpToast{position:fixed;left:50%;top:18px;transform:translateX(-50%);z-index:81;background:rgba(8,12,22,.92);border:1px solid rgba(150,190,255,.45);color:#fff;padding:8px 14px;border-radius:12px;font:600 13px "Segoe UI",system-ui,sans-serif;display:none;max-width:88vw;text-align:center}
     .mp-tag{position:fixed;transform:translate(-50%,-100%);pointer-events:none;z-index:12;background:rgba(8,12,24,.82);border:1px solid rgba(150,190,255,.48);color:#fff;font:600 11.5px/1.25 "Segoe UI",system-ui,sans-serif;padding:3px 8px;border-radius:999px;white-space:nowrap;display:none}
     .mp-tag .mp-bub{display:block;margin-bottom:3px;background:#ffffff;color:#111827;padding:3px 8px;border-radius:10px;font-weight:700;text-align:center}
     /* Mobil HUD aktifken sol tarafta (look-zone dışında) kal */
@@ -141,6 +185,14 @@ export function createMultiplayer(ctx) {
   let pendingEmote = null;
   let lastBubbleText = "";
   let lastBubbleUntil = 0;
+  const RULES_KEY = "lbl_mp_rules_v1";
+  const BLOCK_KEY = "lbl_mp_blocked";
+  let blockedNames = new Set();
+  try { blockedNames = new Set(JSON.parse(localStorage.getItem(BLOCK_KEY) || "[]")); } catch (e) {}
+  const blockedUids = new Set();
+  const lastMsgs = new Map(); // uid -> son mesajlar (bildirim için)
+  const isBlocked = (uid, name) => blockedUids.has(uid) || (name && blockedNames.has(cleanName(name)));
+  const invitedRoom = getUrlRoom();
 
   const hud = document.createElement("div");
   hud.id = "mpHud";
@@ -151,11 +203,13 @@ export function createMultiplayer(ctx) {
       <span id="mpStatus">Offline</span>
     </div>
     <div id="mpPanel">
+      <div id="mpInfo"></div>
       <div class="row">
         <input id="mpRoomIn" maxlength="18" placeholder="Oda kodu..." value="${roomId}">
         <button type="button" id="mpRoomBtn">Katıl</button>
         <button type="button" id="mpCopyBtn" title="Davet linkini kopyala">🔗</button>
       </div>
+      <div id="mpLive" class="off">
       <div id="mpPlayers"></div>
       <div id="mpEmotes">
         <button type="button" data-em="wave" data-tr="👋 Selam!" data-en="👋 Hi!">👋</button>
@@ -167,6 +221,10 @@ export function createMultiplayer(ctx) {
       <div class="row" style="margin-bottom:0">
         <input id="mpChatIn" maxlength="80" placeholder="Mesaj yaz...">
         <button type="button" id="mpChatSend">➤</button>
+      </div>
+      <div class="row" style="margin:8px 0 0;justify-content:flex-end">
+        <button type="button" id="mpLeaveBtn" class="leave">Ayrıl</button>
+      </div>
       </div>
     </div>
   `;
@@ -182,6 +240,17 @@ export function createMultiplayer(ctx) {
   const chatLog = hud.querySelector("#mpChatLog");
   const chatIn = hud.querySelector("#mpChatIn");
   const chatSend = hud.querySelector("#mpChatSend");
+  const infoEl = hud.querySelector("#mpInfo");
+  const liveEl = hud.querySelector("#mpLive");
+  const leaveBtn = hud.querySelector("#mpLeaveBtn");
+  const toastEl = document.createElement("div");
+  toastEl.id = "mpToast";
+  document.body.appendChild(toastEl);
+  let toastT = 0;
+  function toast(msg) {
+    toastEl.textContent = msg; toastEl.style.display = "block";
+    clearTimeout(toastT); toastT = setTimeout(() => { toastEl.style.display = "none"; }, 3200);
+  }
 
   // HUD etkileşimleri kamera veya WASD kontrollerini tetiklemesin
   ["pointerdown", "mousedown", "touchstart"].forEach(ev => {
@@ -203,6 +272,13 @@ export function createMultiplayer(ctx) {
     roomBtn.textContent = t("Katıl", "Join");
     chatIn.placeholder = t("Mesaj yaz...", "Type a message...");
     copyBtn.title = t("Davet linkini kopyala", "Copy invite link");
+    leaveBtn.textContent = t("Odadan ayrıl", "Leave room");
+    infoEl.innerHTML = connected
+      ? t("Kişisel bilgilerini (adres, telefon, okul) paylaşma. Rahatsız eden birini 🔇 ile sessize al, 🚩 ile bildir.",
+          "Don't share personal info (address, phone, school). Mute someone with 🔇, report with 🚩.")
+      : t("Şu an tek başına oynuyorsun. Arkadaşlarınla oynamak için bir oda kodu yazıp <b>Katıl</b>'a bas. Özel bir kod seçersen sadece kodu verdiğin kişiler gelir.",
+          "You're playing solo. To play with friends, type a room code and press <b>Join</b>. Pick a private code so only people you share it with can join.");
+    liveEl.className = connected ? "" : "off";
     updateBadge();
   }
 
@@ -226,16 +302,19 @@ export function createMultiplayer(ctx) {
     badge.className = connected ? "on" : "off";
     statusEl.textContent = connected
       ? `${roomId} · ${count} ${t("kâşif", "online")}`
-      : t("Offline", "Offline");
+      : t("Solo · Arkadaşlarla oyna", "Solo · Play with friends");
   }
 
   function renderPlayerList() {
     const loc = ctx.getLocalState();
     let html = `<div class="pl"><span>🟢 ${escapeHtml(loc.name || t("Kâşif", "Explorer"))} (${t("Sen", "You")})</span><span>${loc.found || 0}★</span></div>`;
-    for (const [, r] of remotes) {
+    for (const [uid, r] of remotes) {
       const st = r.target;
       const modeIc = st.heli ? "🚁" : st.ride ? "🚙" : "🚶";
-      html += `<div class="pl"><span>${modeIc} ${escapeHtml(st.name || t("Kâşif", "Explorer"))}</span><span>${st.found || 0}★</span></div>`;
+      const muted = isBlocked(uid, st.name);
+      html += `<div class="pl${muted ? " muted" : ""}"><span>${modeIc} ${escapeHtml(cleanName(st.name) || t("Kâşif", "Explorer"))}</span><span class="act">${st.found || 0}★
+        <button type="button" data-mute="${escapeHtml(uid)}" title="${muted ? t("Sesi aç", "Unmute") : t("Sessize al", "Mute")}">${muted ? "🔈" : "🔇"}</button>
+        <button type="button" data-report="${escapeHtml(uid)}" title="${t("Bildir", "Report")}">🚩</button></span></div>`;
     }
     playersEl.innerHTML = html;
     updateBadge();
@@ -368,6 +447,7 @@ export function createMultiplayer(ctx) {
     onDisconnect(myRef).remove().catch(() => {});
     connecting = false;
     connected = true;
+    refreshStaticTexts();
     pushLocalState(true);
 
     unsubPlayers = onValue(playersRef, snap => {
@@ -417,13 +497,25 @@ export function createMultiplayer(ctx) {
     unsubChat = onValue(chatQ, snap => {
       const val = snap.val() || {};
       const rows = Object.values(val).sort((a, b) => (a.ts || 0) - (b.ts || 0));
-      chatLog.innerHTML = rows.map(m =>
-        `<div class="msg"><b>${escapeHtml(m.name || "Kâşif")}:</b> ${escapeHtml(m.text || "")}</div>`
-      ).join("");
+      lastRows = rows;
+      for (const m of rows) {
+        if (!m.uid || m.uid === myId) continue;
+        const a = lastMsgs.get(m.uid) || [];
+        if (!a.some(x => x.ts === m.ts)) { a.push({ text: String(m.text || "").slice(0, 80), ts: m.ts || 0 }); lastMsgs.set(m.uid, a.slice(-5)); }
+      }
+      renderChat();
       chatLog.scrollTop = chatLog.scrollHeight;
     });
 
     renderPlayerList();
+  }
+
+  let lastRows = [];
+  function renderChat() {
+    chatLog.innerHTML = lastRows.filter(m => !isBlocked(m.uid, m.name)).map(m =>
+      `<div class="msg"><b>${escapeHtml(cleanName(m.name))}:</b> ${escapeHtml(cleanText(m.text, 80))}</div>`
+    ).join("");
+    chatLog.scrollTop = chatLog.scrollHeight;
   }
 
   function pushLocalState(force = false) {
@@ -434,7 +526,7 @@ export function createMultiplayer(ctx) {
 
     const s = ctx.getLocalState();
     const payload = {
-      name: (s.name || "Kâşif").slice(0, 16),
+      name: cleanName(s.name),
       x: Math.round(s.x * 100) / 100,
       y: Math.round(s.y * 100) / 100,
       z: Math.round(s.z * 100) / 100,
@@ -458,8 +550,9 @@ export function createMultiplayer(ctx) {
   }
 
   function sendChat(text) {
-    const clean = String(text || "").trim().slice(0, 80);
-    if (!clean) return;
+    const clean = cleanText(String(text || "").trim(), 80);
+    if (!clean || /^\**$/.test(clean.replace(/\s/g, ""))) { if (String(text || "").trim()) toast(t("Bu mesaj gönderilemedi: kişisel bilgi ya da uygunsuz kelime içeriyor.", "Message not sent: it contains personal info or inappropriate words.")); return; }
+    if (clean !== String(text || "").trim()) toast(t("Mesajındaki bazı kısımlar gizlendi.", "Parts of your message were hidden."));
     lastBubbleText = clean;
     lastBubbleUntil = Date.now() + 4500;
     if (connected && fb) {
@@ -467,7 +560,7 @@ export function createMultiplayer(ctx) {
       const { ref, push } = fb.dbMod;
       push(ref(fb.db, `rooms/${roomId}/${ctx.planet}/chat`), {
         uid: myId,
-        name: (loc.name || "Kâşif").slice(0, 16),
+        name: cleanName(loc.name),
         text: clean,
         ts: Date.now()
       }).catch(() => {});
@@ -475,8 +568,57 @@ export function createMultiplayer(ctx) {
     }
   }
 
-  roomBtn.onclick = () => connectRoom(roomIn.value);
-  roomIn.addEventListener("keydown", e => { if (e.key === "Enter") connectRoom(roomIn.value); });
+  function showRules(onOk) {
+    let ok = false;
+    try { ok = localStorage.getItem(RULES_KEY) === "1"; } catch (e) {}
+    if (ok) { onOk(); return; }
+    const d = document.createElement("div");
+    d.id = "mpRules";
+    d.innerHTML = `<div class="box"><h3>🤝 ${t("Topluluk Kuralları", "Community Rules")}</h3>
+      <p>${t("Çok oyunculu modda başka kâşiflerle birlikte oynayacaksın. Herkesin iyi vakit geçirmesi için:", "In multiplayer you'll play with other explorers. So everyone has a good time:")}</p>
+      <ul>
+        <li>${t("Kibar ol; küfür, hakaret ve zorbalık yok.", "Be kind: no swearing, insults or bullying.")}</li>
+        <li>${t("Gerçek adını, adresini, telefonunu, okulunu ya da fotoğrafını <b>asla</b> paylaşma.", "<b>Never</b> share your real name, address, phone number, school or photos.")}</li>
+        <li>${t("Kimseyle oyun dışında buluşmayı ya da başka bir uygulamada konuşmayı kabul etme.", "Don't agree to meet anyone or talk in another app.")}</li>
+        <li>${t("Seni rahatsız eden olursa 🔇 ile sessize al, 🚩 ile bildir ve bir büyüğüne anlat.", "If someone bothers you, mute them with 🔇, report them with 🚩 and tell a grown-up.")}</li>
+        <li>${t("Kurallara uymayanlar oyundan çıkarılabilir.", "Players who break the rules may be removed.")}</li>
+      </ul>
+      <p style="font-size:12.5px;opacity:.8">${t("Ayrıntılar:", "Details:")} <a href="https://eesracarr48.github.io/Left_Behind_League/terms.html" target="_blank" rel="noopener">${t("Kullanım Şartları", "Terms of Use")}</a> · <a href="https://eesracarr48.github.io/Left_Behind_League/privacy.html" target="_blank" rel="noopener">${t("Gizlilik", "Privacy")}</a></p>
+      <div class="btns"><button type="button" data-no>${t("Vazgeç", "Cancel")}</button><button type="button" class="ok" data-ok>${t("Kabul ediyorum", "I agree")}</button></div></div>`;
+    ["pointerdown", "mousedown", "touchstart", "keydown"].forEach(ev => d.addEventListener(ev, e => e.stopPropagation()));
+    d.querySelector("[data-no]").onclick = () => d.remove();
+    d.querySelector("[data-ok]").onclick = () => { try { localStorage.setItem(RULES_KEY, "1"); } catch (e) {} d.remove(); onOk(); };
+    document.body.appendChild(d);
+  }
+  function join() { showRules(() => connectRoom(roomIn.value)); }
+  roomBtn.onclick = join;
+  roomIn.addEventListener("keydown", e => { if (e.key === "Enter") join(); });
+  leaveBtn.onclick = async () => { await disconnectCurrent(); connecting = false; refreshStaticTexts(); renderPlayerList(); toast(t("Odadan ayrıldın, artık tek başınasın.", "You left the room; you're solo now.")); };
+
+  playersEl.addEventListener("click", e => {
+    const mb = e.target.closest("[data-mute]");
+    const rb = e.target.closest("[data-report]");
+    const uid = (mb || rb) && (mb || rb).getAttribute(mb ? "data-mute" : "data-report");
+    if (!uid) return;
+    const r = remotes.get(uid);
+    const nm = cleanName(r && r.target && r.target.name);
+    if (mb) {
+      if (isBlocked(uid, nm)) { blockedUids.delete(uid); blockedNames.delete(nm); toast(t("Sesi açıldı.", "Unmuted.")); }
+      else { blockedUids.add(uid); blockedNames.add(nm); toast(t("Sessize alındı: mesajlarını artık görmeyeceksin.", "Muted: you won't see their messages.")); }
+      try { localStorage.setItem(BLOCK_KEY, JSON.stringify([...blockedNames].slice(-50))); } catch (err) {}
+    } else {
+      blockedUids.add(uid); blockedNames.add(nm);
+      try { localStorage.setItem(BLOCK_KEY, JSON.stringify([...blockedNames].slice(-50))); } catch (err) {}
+      if (connected && fb) {
+        const { ref, push } = fb.dbMod;
+        push(ref(fb.db, `rooms/${roomId}/${ctx.planet}/reports`), {
+          by: myId, uid, name: nm, msgs: lastMsgs.get(uid) || [], ts: Date.now()
+        }).catch(() => {});
+      }
+      toast(t("Bildirildi, teşekkürler. Bu oyuncuyu ayrıca sessize aldık.", "Reported, thank you. We also muted this player."));
+    }
+    renderPlayerList(); renderChat();
+  });
 
   copyBtn.onclick = () => {
     try {
@@ -519,7 +661,9 @@ export function createMultiplayer(ctx) {
       started = true;
       hud.style.display = "block";
       refreshStaticTexts();
-      connectRoom(roomId);
+      renderPlayerList();
+      /* Davet linkiyle gelindiyse paneli aç ama yine de oyuncu Katıl'a bassın */
+      if (invitedRoom) { roomIn.value = sanitizeRoom(invitedRoom); panel.classList.add("open"); }
     },
     updateLang() {
       refreshStaticTexts();
@@ -562,8 +706,9 @@ export function createMultiplayer(ctx) {
             r.tagEl.style.display = "block";
             r.tagEl.style.left = ((tmpV.x + 1) / 2 * innerWidth) + "px";
             r.tagEl.style.top = ((1 - tmpV.y) / 2 * innerHeight) + "px";
-            const bub = tgt.bubble ? `<span class="mp-bub">${escapeHtml(tgt.bubble)}</span>` : "";
-            r.tagEl.innerHTML = `${bub}${escapeHtml(tgt.name || "Kâşif")} · ${Math.round(dist)} m`;
+            const muted = isBlocked(r.uid, tgt.name);
+            const bub = tgt.bubble && !muted ? `<span class="mp-bub">${escapeHtml(cleanText(tgt.bubble, 80))}</span>` : "";
+            r.tagEl.innerHTML = `${bub}${muted ? "🔇 " : ""}${escapeHtml(cleanName(tgt.name))} · ${Math.round(dist)} m`;
           } else {
             r.tagEl.style.display = "none";
           }
