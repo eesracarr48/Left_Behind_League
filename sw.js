@@ -1,9 +1,9 @@
 /* Geride Kalanlar Ligi · service worker
    Sayfalar: önce internet, yoksa kayıtlı kopya. Resim/ikon/3D kütüphane: önce kayıtlı kopya. */
-const VERSION = "lbl-6d7b1a16";
+const VERSION = "lbl-bf644609";
 const CORE = ["./", "./index.html", "./manifest.json", "./assets/icons/icon-192.png", "./assets/icons/icon-512.png"];
 /* büyük dosyalar kurulumu bekletmesin: uygulama hazır olduktan sonra arka planda kaydedilir */
-const LATER = ["./sim/moon.html?v=757a09cf", "./sim/mars.html?v=757a09cf", "./assets/lib/three.module.min.js", "./assets/lib/lbl-multiplayer.js"];
+const LATER = ["./sim/moon.html?v=6dabbc5b", "./sim/mars.html?v=6dabbc5b", "./assets/lib/three.module.min.js", "./assets/lib/lbl-multiplayer.js"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(CORE)).then(() => self.skipWaiting()));

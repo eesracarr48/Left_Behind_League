@@ -2387,7 +2387,7 @@ function tickHeliWorld(dt,t){
  if(started&&!HELI.on){
   const near=heliNear();
   heliBtn.textContent=ht('board');heliBtn.style.display=near?'block':'none';
-  if(near)setHint(ht('hintNear'));
+  if(near&&!card.classList.contains('on'))setHint(ht('hintNear'));
  }
  if(HELI.warnT>0){HELI.warnT-=dt;if(HELI.warnT<=0)$h('hhWarn').classList.remove('on')}
  if(HELI.hudT>0)HELI.hudT-=dt;
@@ -2858,6 +2858,7 @@ function tickWorldFix(dt){
 /* uzun bilgi notları için küçük bilgi kartı (büyük ekran yazısı yerine) */
 function infoToast(txt,sec){let el=document.getElementById('lblInfoToast');
  if(!el){el=document.createElement('div');el.id='lblInfoToast';el.style.cssText='position:fixed;left:50%;top:96px;transform:translateX(-50%);max-width:min(460px,86vw);z-index:45;background:rgba(8,12,24,.88);border:1px solid rgba(255,209,102,.6);color:#fff;border-radius:14px;padding:10px 14px;font:600 14px/1.45 system-ui,sans-serif;text-align:center;pointer-events:none;transition:opacity .4s;opacity:0;box-shadow:0 8px 24px rgba(0,0,0,.45)';document.body.appendChild(el)}
+ try{const _tp=document.getElementById('top');if(_tp){const r=_tp.getBoundingClientRect();el.style.top=Math.max(12,Math.round(r.bottom+8))+'px'}}catch(e){}
  el.textContent=txt;el.style.opacity='1';clearTimeout(el._t);el._t=setTimeout(()=>{el.style.opacity='0'},(sec||8)*1000)}
 
 /* ================= 🗺️ BÖLGE: özellikler, tanıtım, koruma ================= */
@@ -2977,7 +2978,7 @@ function metSpawn(){
   m.head=new THREE.Sprite(new THREE.SpriteMaterial({map:_metGlow,blending:THREE.AdditiveBlending,depthWrite:false,transparent:true}));m.head.scale.setScalar(4);scene.add(m.head);
   const tg=new THREE.BufferGeometry();tg.setAttribute('position',new THREE.BufferAttribute(new Float32Array(6),3));
   m.trail=new THREE.Line(tg,new THREE.LineBasicMaterial({color:0xffc27a,transparent:true,opacity:.55,blending:THREE.AdditiveBlending,depthWrite:false}));m.trail.frustumCulled=false;scene.add(m.trail);
-  infoToast(mtt('look'),3);
+  if(!(typeof HUNT!=='undefined'&&HUNT.on))infoToast(mtt('look'),3);
  }else m.fall=0;
  METEO.live.push(m)}
 function metImpact(m){
@@ -3001,7 +3002,7 @@ function metImpact(m){
  /* sarsıntı + ses (Mars). Ay'da ses yok. */
  if(!SHIP_MOON){try{if(typeof msndOnce==='function'&&MSND.buf&&MSND.buf.quake){msndOnce('quake',.7)}else footstep(true)}catch(e){}
   try{if(typeof msndShake==='function')msndShake(2.2)}catch(e){}}
- setTimeout(()=>infoToast(mtt(SHIP_MOON?'moon':'mars')(METEO.n),11),SHIP_MOON?250:900);
+ setTimeout(()=>{if(typeof HUNT!=='undefined'&&HUNT.on&&METEO.n>1){infoToast(LANG==='en'?'💥 A meteorite hit! Collect the fragments.':'💥 Göktaşı düştü! Parçaları topla.',2.5)}else infoToast(mtt(SHIP_MOON?'moon':'mars')(METEO.n),9)},SHIP_MOON?250:900);
 }
 function metFree(m){for(const o of [m.head,m.trail,m.flash,m.pts,...(m.puffs||[])]){if(!o)continue;scene.remove(o);o.geometry&&o.geometry.dispose&&o.geometry.dispose();o.material&&o.material.dispose()}}
 function tickMeteors(dt){
@@ -3095,7 +3096,7 @@ function addFrag(x,z){
  const beam=new THREE.Mesh(_beamGeo,_bMat[k]);g.add(beam);scene.add(g);
  HUNT.frags.push({x,z,k,g,ph:Math.random()*6})}
 function clearFrags(){for(const f of HUNT.frags)scene.remove(f.g);HUNT.frags.length=0}
-function huntStart(){
+function huntStart(){HUNT._rt=0;
  clearFrags();HUNT.on=true;HUNT.t=HUNT.dur;HUNT.score=0;HUNT.cnt={c:0,i:0,k:0};HUNT.next=3;
  /* başlangıçta yakında birkaç eski düşüşün parçaları */
  const px=P.x,pz=P.z;for(let i=0;i<3;i++){for(let k=0;k<8;k++){const a=Math.random()*6.283,d=22+Math.random()*38,x=px+Math.cos(a)*d,z=pz+Math.sin(a)*d;
@@ -3118,11 +3119,21 @@ function huntDing(k){try{if(!AC||muted)return;const o=AC.createOscillator(),g=AC
  o.frequency.setValueAtTime(k==='k'?988:k==='i'?784:659,t);o.frequency.exponentialRampToValueAtTime(k==='k'?1976:1318,t+.18);
  g.gain.setValueAtTime(.18,t);g.gain.exponentialRampToValueAtTime(.001,t+.35);o.connect(g);g.connect(master);o.start(t);o.stop(t+.4)}catch(e){}}
 let _huT=0,_huShip=0;
+/* ekran düzeni: kahraman kartı açıkken alttaki düğmeleri gizle; panellerin altında kalan etiketleri gizle */
+let _dcT=0;
+function uiDeclutter(){
+ const cOn=card.classList.contains('on');
+ const ob=document.getElementById('orbBtn');if(ob)ob.style.visibility=cOn?'hidden':'';
+ const now=performance.now();if(now-_dcT<250)return;_dcT=now;
+ const R=[];for(const id of ['log','vitals','energyBox','mpHud','huntHud','lblInfoToast'].concat(cOn?['card']:[])){const e=document.getElementById(id);if(!e)continue;const st=getComputedStyle(e);if(st.display==='none'||+st.opacity<.05||st.visibility==='hidden')continue;const q=e.getBoundingClientRect();if(q.width>2&&q.height>2)R.push(q)}
+ document.querySelectorAll('.tag').forEach(t=>{if(t.style.display==='none')return;const r=t.getBoundingClientRect();if(!r.width)return;
+  const hit=R.some(q=>r.left<q.right&&r.right>q.left&&r.top<q.bottom&&r.bottom>q.top);t.style.visibility=hit?'hidden':''});
+}
 function tickHunt(dt,t){
  if(!started){huntHud.style.display='none';return}
- huntHud.style.display=(huntEnd.classList.contains('on')||(typeof fuelLabOpen==='function'&&fuelLabOpen()))?'none':'';
+ huntHud.style.display=(huntEnd.classList.contains('on')||card.classList.contains('on')||(typeof fuelLabOpen==='function'&&fuelLabOpen()))?'none':'';uiDeclutter();
  if(!HUNT.on){if(!huntHud.textContent)huntIdleText();return}
- HUNT.t-=dt;
+ {const _n=performance.now();HUNT.t-=Math.min(.5,(_n-(HUNT._rt||_n))/1000);HUNT._rt=_n}
  /* sık göktaşı düşüşü */
  HUNT.next-=dt;if(HUNT.next<=0){HUNT.next=13+Math.random()*7;try{metSpawn()}catch(e){}}
  /* parçalar: hafif dönme + ışın nabzı; toplama */
@@ -3628,7 +3639,7 @@ function frame(){
   /* yakınlık */
   let near=null,nd=1e9,nextU=null,nu=1e9;
   for(const v of VEH){const d=Math.hypot(v.x-P.x,v.z-P.z);v.dist=d;if(d<nd){nd=d;near=v}if(!v.seen&&d<nu){nu=d;nextU=v}
-   if(d<20&&!v.seen){v.seen=true;found++;const el=document.getElementById('it-'+v.id);el.classList.add('ok');el.lastChild.textContent='✔';
+   if(d<11&&!v.seen){v.seen=true;found++;const el=document.getElementById('it-'+v.id);el.classList.add('ok');el.lastChild.textContent='✔';
     if(found===VEH.length&&!finShown){finShown=true;setTimeout(()=>{document.getElementById('fin').style.display='flex'},5000)}}
    if(d<70&&d>3){tmp.set(v.x,v.y+v.top,v.z).project(camera);if(tmp.z<1&&Math.abs(tmp.x)<1.05&&Math.abs(tmp.y)<1.05){v.tag.style.display='block';v.tag.style.left=((tmp.x+1)/2*innerWidth)+'px';v.tag.style.top=((1-tmp.y)/2*innerHeight)+'px';v.tag.textContent=v.n+' · '+Math.round(d)+' m'}else v.tag.style.display='none'}else v.tag.style.display='none'}
   /* rover yanına geldiyse SÜR düğmesi açılır */
@@ -3638,7 +3649,7 @@ function frame(){
 
   if(nd<11){if(cur!==near){cur=near;showCard(near)}card.classList.add('on');setHint(tx('hintNear').replace('%n',near.n))}
   else{cur=null;card.classList.remove('on')
-   if(nextU){setHint(nu<45?tx('hintVeryClose'):found===0?tx('hintGo'):tx('hintMore'))}
+   if(nextU){setHint(nu<22?tx('hintVeryClose'):found===0?tx('hintGo'):tx('hintMore'))}
    else setHint(tx('hintDone'))}
   const tgt=nextU||near;
   if(tgt){const a=Math.atan2(-(tgt.x-P.x),-(tgt.z-P.z));let rel=a-P.yaw;rel=Math.atan2(Math.sin(rel),Math.cos(rel));
@@ -3834,7 +3845,7 @@ addEventListener('pointermove',e=>{if(!ORB.on||!ORB.down||e.pointerId!==orbPid)r
  const wave=(s=1.6)=>{AVFX.waveUntil=performance.now()/1000+s};
  const v3=new THREE.Vector3();
  function tick(now){
-  const dt=Math.min(.05,(now-last)/1000);last=now;if(lock>0)lock-=dt;
+  const dt=Math.min(.5,(now-last)/1000);last=now;if(lock>0)lock-=dt;
   if(started){
    if(!wasStarted){wasStarted=true;lx=P.x;lz2=P.z;
     setTimeout(()=>{say(ab('hello')(EXPLORER||'Kâşif'),2.6,true);wave()},700);setTimeout(()=>say(ab('go'),2.6,true),3500)}

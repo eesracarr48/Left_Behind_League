@@ -1817,7 +1817,7 @@ const HEROES = [
     status: "Silent since 2018",
     color: "#f4a261",
     icon: "rover",              // yedek çizim: rover | heli | lander | buggy | mirror
-    avatar: "img/heroes/opportunity.png",
+    avatar: "",
     photo: "",
     photoCredit: "[Image credit, e.g. NASA/JPL/University of Arizona — HiRISE]",
     power: "Endurance — it just kept going",
@@ -1836,7 +1836,7 @@ const HEROES = [
     nick: "The Lucky Accident",
     world: "Mars", alive: false, status: "Silent since 2010",
     color: "#e9c46a", icon: "rover",
-    avatar: "img/heroes/spirit.png",
+    avatar: "",
     photo: "",
     photoCredit: "[Image credit]",
     power: "Turning failure into discovery",
@@ -1855,7 +1855,7 @@ const HEROES = [
     nick: "The Little Flyer",
     world: "Mars", alive: false, status: "Grounded since 2024",
     color: "#4cc9f0", icon: "heli",
-    avatar: "img/heroes/ingenuity.png",
+    avatar: "",
     photo: "",
     photoCredit: "[Image credit]",
     power: "First powered flight on another planet",
@@ -1874,7 +1874,7 @@ const HEROES = [
     nick: "The Listener",
     world: "Mars", alive: false, status: "Silent since 2022",
     color: "#c77dff", icon: "lander",
-    avatar: "img/heroes/insight.png",
+    avatar: "",
     photo: "",
     photoCredit: "[Image credit]",
     power: "Hearing the heartbeat of Mars",
@@ -1893,7 +1893,7 @@ const HEROES = [
     nick: "The Speedster (Lunar Roving Vehicle)",
     world: "Moon", alive: false, status: "Parked since 1972",
     color: "#adb5bd", icon: "buggy",
-    avatar: "img/heroes/lrv.png",
+    avatar: "",
     photo: "",
     photoCredit: "[Image credit, e.g. NASA/GSFC/Arizona State University — LROC]",
     power: "Speed — the Moon's fastest car",
@@ -1912,7 +1912,7 @@ const HEROES = [
     nick: "The Immortal (Retroreflector)",
     world: "Moon", alive: true, status: "STILL WORKING",
     color: "#06d6a0", icon: "mirror",
-    avatar: "img/heroes/reflector.png",
+    avatar: "",
     photo: "",
     photoCredit: "[Image credit]",
     power: "It never stops working — and needs no power",
@@ -2005,7 +2005,7 @@ const BUILDER_SECTION = {
   cardHeader: "THE LEFT-BEHIND LEAGUE",
   cardFooter: "NASA Space Apps Challenge 2026",
   cardBackground: "",           // 600×840, yoksa kod çizer
-  customAvatarPattern: "img/builder/avatars/{body}-{power}.png"
+  customAvatarPattern: ""
 };
 
 /* Seçenek grupları — sıra = formdaki sıra. İlk seçenek varsayılandır. */
@@ -2187,6 +2187,14 @@ const ATLAS_SECTION = {
 };
 
 const NSSDCA = id => "https://nssdc.gsfc.nasa.gov/nmc/spacecraft/display.action?id=" + id;
+/* Türkçe modda, yazısı Türkçeleştirilmiş kahraman görselleri */
+const TR_BANNERS = ["d82d681e61","ecd312b295","f158152bf7","207a0dcc0a","b189fb0e48","ab81356417","1370fb3411","86398c31f5","5e836d591c","22cca7b094"];
+function atlasImg(item) {
+  const src = item && item.image || "";
+  const isTr = (typeof LANG !== "undefined" ? LANG : document.documentElement.lang) === "tr";
+  const m = src.match(/assets\/img\/([0-9a-f]{10})\.jpg$/);
+  return (isTr && m && TR_BANNERS.includes(m[1])) ? src.replace(/\.jpg$/, "_tr.jpg") : src;
+}
 
 const ATLAS = [
   {
@@ -2945,7 +2953,7 @@ const LANG = (function () {
   const q = new URLSearchParams(location.search).get("lang");
   if (q === "tr" || q === "en") return q;
   if (saved === "tr" || saved === "en") return saved;
-  return (navigator.language || "").toLowerCase().startsWith("tr") ? "tr" : "en";
+  return "tr"; /* ilk açılış her zaman Türkçe */
 })();
 document.documentElement.lang = LANG;
 
@@ -2969,7 +2977,8 @@ const I18N = (function () {
     const trimmed = s.trim();
     if (DICT[trimmed] !== undefined) out = s.replace(trimmed, DICT[trimmed]);
     else {
-      for (const [re, rep, k] of rules) if (out.includes(k)) out = out.replace(re, rep);
+      /* 6 kelimeden uzun cümlelerde kelime kelime çeviri yapma: yarı Türkçe yarı İngilizce cümleler çıkıyordu */
+      if (trimmed.split(/\s+/).length < 6) for (const [re, rep, k] of rules) if (out.includes(k)) out = out.replace(re, rep);
       for (const [re, rep] of PATS) out = out.replace(re, rep);
     }
     cache.set(s, out);
@@ -3009,7 +3018,7 @@ function i18nTree(root) {
   if (!I18N.on || !root) return;
   const SKIP = { SCRIPT: 1, STYLE: 1, TEXTAREA: 1, CANVAS: 1, svg: 1, SVG: 1 };
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
-    acceptNode: n => (n.parentElement && (SKIP[n.parentElement.tagName] || n.parentElement.closest("[data-no-i18n], .leaflet-control-attribution"))) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT
+    acceptNode: n => (n.parentElement && (SKIP[n.parentElement.tagName] || n.parentElement.closest("[data-no-i18n], .leaflet-control-attribution, .sketchfab-embed-wrapper"))) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT
   });
   const nodes = []; while (walker.nextNode()) nodes.push(walker.currentNode);
   nodes.forEach(n => { const v = I18N.t(n.nodeValue); if (v !== n.nodeValue) n.nodeValue = v; });
@@ -3023,7 +3032,7 @@ if (I18N.on) {
   document.title = I18N.t(document.title);
   new MutationObserver(muts => muts.forEach(m => m.addedNodes.forEach(n => {
     if (n.nodeType === 1) i18nTree(n);
-    else if (n.nodeType === 3 && n.parentElement && !/SCRIPT|STYLE/.test(n.parentElement.tagName) && !n.parentElement.closest("[data-no-i18n], .leaflet-control-attribution")) { const v = I18N.t(n.nodeValue); if (v !== n.nodeValue) n.nodeValue = v; }
+    else if (n.nodeType === 3 && n.parentElement && !/SCRIPT|STYLE/.test(n.parentElement.tagName) && !n.parentElement.closest("[data-no-i18n], .leaflet-control-attribution, .sketchfab-embed-wrapper")) { const v = I18N.t(n.nodeValue); if (v !== n.nodeValue) n.nodeValue = v; }
   }))).observe(document.body, { childList: true, subtree: true });
   /* 3) Canvas kartlarındaki etiketler */
   const ft = CanvasRenderingContext2D.prototype.fillText;
@@ -3101,11 +3110,13 @@ document.querySelectorAll("nav button").forEach(b => {
     b.classList.add("active");
     document.getElementById(b.dataset.tab).classList.add("active");
     window.scrollTo({ top: 0, behavior: "smooth" });
+    try { sessionStorage.setItem("lbl-tab", b.dataset.tab); } catch (e) {}
   };
 });
 /* uygulama kısayolları: ?tab=simSec gibi */
 try {
-  const qt = new URLSearchParams(location.search).get("tab");
+  let qt = new URLSearchParams(location.search).get("tab");
+  if (!qt) { try { qt = sessionStorage.getItem("lbl-tab"); } catch (e) {} }
   const tb = qt && document.querySelector('nav button[data-tab="' + qt.replace(/[^\w]/g, "") + '"]');
   if (tb) setTimeout(() => tb.click(), 0);
 } catch (e) {}
@@ -3166,7 +3177,7 @@ function heroBanner(item) {
       <div class="bg-txt"><b>${item.name.toLocaleUpperCase(isTr ? "tr-TR" : "en-US")}</b><span>${item.nick}</span>
       <i>${catLabel}${aliveBadge}</i></div></div>`;
   return `<div class="banner">${fallback}
-    ${item.image ? `<img src="${item.image}" alt="${item.name} — ${item.nick}" loading="lazy" onload="this.previousElementSibling.remove()" onerror="this.remove()">` : ""}
+    ${item.image ? `<img src="${atlasImg(item)}" alt="${item.name} — ${item.nick}" loading="lazy" onload="this.previousElementSibling.remove()" onerror="this.remove()">` : ""}
     
     ${item.hero && item.hero.alive ? `<span class="alive-mark">${isTr ? "Hâlâ çalışıyor!" : "Still working!"}</span>` : ""}
   </div>`;
@@ -3301,7 +3312,7 @@ async function downloadLocalizedHeroCard(item) {
   });
   const svgStr = icon(h.icon || "rover", accent).replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" ');
   const iconDataUrl = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svgStr);
-  const [bannerImg, iconImg] = await Promise.all([loadImg(item.image), loadImg(iconDataUrl)]);
+  const [bannerImg, iconImg] = await Promise.all([loadImg(atlasImg(item)), loadImg(iconDataUrl)]);
 
   /* 3. Üst Afiş (Banner) Alanı (x=48, y=36, w=984, h=520) */
   const bx = 48, by = 36, bw = 984, bh = 520;
@@ -3583,7 +3594,7 @@ function renderQuizResult() {
   const wrapC = (text, x, y, maxW, lh) => { let line = ""; for (const w of text.split(" ")) { const t = line + w + " ";
       if (c.measureText(t).width > maxW && line) { c.fillText(line.trim(), x, y); line = w + " "; y += lh; } else line = t; } c.fillText(line.trim(), x, y); };
 
-  Promise.all([load(item.image), load(iconSrc)]).then(([banner, ic]) => {
+  Promise.all([load(atlasImg(item)), load(iconSrc)]).then(([banner, ic]) => {
     const draw = () => {
       const W = 600, H = 840, col = best.color;
       const g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#1d2b6b"); g.addColorStop(1, "#0b1026");
@@ -4382,7 +4393,7 @@ const MODELS_3D = [
     place: "Ares Vallis, Mars",
     desc: "Landing with Mars Pathfinder in July 1997, the microwave-oven-sized Sojourner became the very first wheeled rover to rove another planet, operating for 83 Martian sols (12 times its planned 7-sol mission) and analyzing 16 rock and soil targets.",
     embedHTML: `<div class="sketchfab-embed-wrapper"> <iframe title="Sojourner Mars Rover" frameborder="0" allowfullscreen mozallowfullscreen="true" webkitallowfullscreen="true" allow="autoplay; fullscreen; xr-spatial-tracking" xr-spatial-tracking execution-while-out-of-viewport execution-while-not-rendered web-share src="https://sketchfab.com/models/7f135874ddd34f8f98904b53a2c178e1/embed?transparent=1"> </iframe> <p style="font-size: 13px; font-weight: normal; margin: 5px; color: #4A4A4A;"> <a href="https://sketchfab.com/3d-models/sojourner-mars-rover-7f135874ddd34f8f98904b53a2c178e1" target="_blank" rel="nofollow" style="font-weight: bold; color: #1CAAD9;"> Sojourner Mars Rover </a> by <a href="https://sketchfab.com/janwaltersluka" target="_blank" rel="nofollow" style="font-weight: bold; color: #1CAAD9;"> Jan Walter Sluka </a> on <a href="https://sketchfab.com" target="_blank" rel="nofollow" style="font-weight: bold; color: #1CAAD9;">Sketchfab</a></p></div>`,
-    facts: [["Mission", "Mars Pathfinder"], ["Planned", "7 sols"], ["Actual", "83 sols"], ["Mass", "11.5 kg"]]
+    facts: [["Mission", "Mars Pathfinder"], ["Planned", "7 sols"], ["Actual", "83 sols"], ["Mass", "10.6 kg"]]
   },
   {
     id: "viking-orbiter-3d",
@@ -4473,6 +4484,40 @@ const MODELS_3D = [
     facts: [["Missions", "Apollo 15, 16, 17"], ["Top Speed", "18 km/h"], ["Power", "Silver-zinc batteries"], ["Status", "3 parked on the Moon"]]
   }
 ];
+/* Türkçe metinler (kelime kelime çeviri yerine tam çeviri) */
+if (LANG === "tr") {
+  const T3D = {
+    "sojourner-3d": { name: "Sojourner Mars Gezgini", years: "4 Temmuz 1997", place: "Ares Vadisi, Mars",
+      desc: "Temmuz 1997'de Mars Pathfinder ile inen, mikrodalga fırın büyüklüğündeki Sojourner, başka bir gezegende dolaşan ilk tekerlekli gezgin oldu. Planlanan 7 solluk görevinin 12 katı, 83 sol boyunca çalıştı ve 16 kaya ve toprak hedefini inceledi.",
+      facts: [["Görev", "Mars Pathfinder"], ["Planlanan", "7 sol"], ["Gerçekleşen", "83 sol"], ["Kütle", "10,6 kg"]] },
+    "viking-orbiter-3d": { name: "Viking Yörünge Aracı", place: "Mars yörüngesi",
+      desc: "İkiz Viking 1 ve 2 yörünge araçları, tarihi Viking iniş araçlarını Mars'a taşıdı, iniş yerlerini yörüngeden keşfetti, yüzeyden gelen verileri Dünya'ya aktardı ve Mars'ın %97'sinin haritasını çıkararak dev volkanları, kanyonları ve eski nehir vadilerini ortaya koydu.",
+      facts: [["Görevler", "Viking 1 ve 2"], ["Yörüngeye giriş", "Haziran ve Ağustos 1976"], ["Gönderilen fotoğraf", "52.000+"], ["Durum", "Mars yörüngesinde sessiz"]] },
+    "spirit-3d": { name: "Spirit Mars Gezgini (MER-A)", place: "Gusev Krateri, Mars",
+      desc: "90 sollük bir görev için yapılan Spirit, Gusev Krateri'ni 6 yıldan uzun süre (2.208 sol) keşfetti. Sağ ön tekerleği bozulduktan sonra bile onu geri geri sürüklerken toprağı kazıdı ve neredeyse saf silika buldu: eski Mars'ta sıcak su kaynakları ve sıvı su olduğunun kanıtı.",
+      facts: [["Planlanan", "90 sol"], ["Gerçekleşen", "2.208 sol"], ["Gidilen yol", "7,73 km"], ["Durum", "Gusev Krateri'nde, Troy'da sessiz"]] },
+    "insight-3d": { name: "InSight Mars İniş Aracı", place: "Elysium Ovası, Mars",
+      desc: "Elysium Ovası'nın düz arazisine yerleşen InSight, robot koluyla kubbe korumalı bir sismometreyi doğrudan Mars yüzeyine koydu. 1.319 Mars depremi algıladı; Mars'ın kabuğunun, mantosunun ve sıvı çekirdeğinin yapısını ortaya çıkardı.",
+      facts: [["İniş", "26 Kas 2018"], ["Mars depremi", "1.319+"], ["Kütle", "358 kg"], ["Durum", "Aralık 2022'den beri sessiz"]] },
+    "near-3d": { place: "433 Eros asteroidi",
+      desc: "NEAR Shoemaker, bir asteroidin yörüngesine giren ilk uzay aracı oldu. 12 Şubat 2001'de de bir asteroidin yüzeyine inen ilk araç oldu: iniş için tasarlanmamış olmasına rağmen 433 Eros'a yavaşça indi ve sağlam kaldı.",
+      facts: [["Hedef", "433 Eros asteroidi"], ["İniş", "12 Şub 2001"], ["Fotoğraf", "160.000+"], ["Durum", "Eros'un üzerinde duruyor"]] },
+    "dawn-3d": { name: "Dawn Uzay Aracı", place: "Cüce gezegen Ceres'in yörüngesi",
+      desc: "Üç ksenon iyon motoruyla ilerleyen Dawn, iki farklı gök cisminin yörüngesine giren tek uzay aracı oldu: önce ön gezegen Vesta (2011–2012), sonra cüce gezegen Ceres (2015–2018). Bugün hâlâ Ceres'in yörüngesinde dolaşıyor.",
+      facts: [["Yörüngesine girdiği", "Vesta ve Ceres"], ["İtki", "Ksenon iyon"], ["Kanat açıklığı", "19,7 m"], ["Durum", "Ceres yörüngesinde"]] },
+    "pioneer11-3d": { place: "Kalkan (Scutum) takımyıldızına doğru",
+      desc: "Nisan 1973'te fırlatılan Pioneer 11, asteroit kuşağını aşıp Jüpiter'in yanından geçti, Satürn'ü ziyaret eden ilk uzay aracı oldu ve Satürn'ün F halkasını keşfetti. İnsanlıktan bir mesaj taşıyan altın kaplı plaketiyle son sinyalini Kasım 1995'te gönderdi.",
+      facts: [["Fırlatma", "6 Nis 1973"], ["İlk", "Satürn'e ilk ziyaret (1979)"], ["Güç", "4 adet SNAP-19 RTG"], ["Durum", "Derin uzayda sürükleniyor"]] },
+    "ingenuity-3d": { name: "Ingenuity Mars Helikopteri", place: "Jezero Krateri, Mars",
+      desc: "30 günde sadece 5 deneme uçuşu için planlanan Ingenuity, başka bir gezegende ilk motorlu ve kontrollü uçuşu yaparak tarihe geçti. Ocak 2024'te bir inişte pervane kanadı zarar görene kadar yaklaşık üç yılda 72 uçuş yaptı.",
+      facts: [["Planlanan", "5 uçuş"], ["Gerçekleşen", "72 uçuş"], ["Kütle", "1,8 kg"], ["Durum", "Jezero Krateri'nde yerde"]] },
+    "lrv-3d": { name: "Apollo Ay Arabası (LRV)", place: "Apollo 15, 16 ve 17 iniş bölgeleri, Ay",
+      desc: "Katlanabilen üç elektrikli Ay arabası, Apollo 15, 16 ve 17 astronotları tarafından Ay'ın dağları ve vadileri arasında sürüldü ve Ay'da park halinde bırakıldı. Ay yüzeyindeki hız rekoru hâlâ onlarda: 18 km/sa.",
+      facts: [["Görevler", "Apollo 15, 16, 17"], ["En yüksek hız", "18 km/sa"], ["Güç", "Gümüş-çinko bataryalar"], ["Durum", "Üçü de Ay'da park halinde"]] }
+  };
+  MODELS_3D.forEach(m => { const t = T3D[m.id]; if (t) Object.assign(m, t); });
+}
+
 
 (function initModels3D() {
   const tabsEl = document.getElementById("model3dTabs");
@@ -5782,7 +5827,7 @@ i18nTree(document.body);
     if (e.target.closest("[data-region]")) openPicker(current || "moon");
   };
 
-  const SIM_VER = "757a09cf";
+  const SIM_VER = "6dabbc5b";
   const SIM_CACHE = {};
   function decode(id) {
     if (!SIM_CACHE[id]) SIM_CACHE[id] = fetch("sim/" + id + ".html?v=" + SIM_VER).then(r => r.ok ? r.text() : "").catch(() => "");
