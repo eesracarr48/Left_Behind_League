@@ -656,6 +656,13 @@ export function createMultiplayer(ctx) {
   refreshStaticTexts();
 
   return {
+    /* Uzay aracını şu an kullanan diğer oyuncular (oyuncu başına 1 araç kuralı için) */
+    othersFlying() {
+      const out = [];
+      if (!connected) return out;
+      for (const [, r] of remotes) if (r.target && r.target.heli) out.push(cleanName(r.target.name));
+      return out;
+    },
     start() {
       if (started) return;
       started = true;

@@ -2068,6 +2068,7 @@ function heliNear(){return Math.hypot(HELI.x-P.x,HELI.z-P.z)<5&&HELI.landed}
 function boardHeli(force){
  if(HELI.on||!started)return;
  if(!force&&!heliNear())return;
+ {const _fl=vlFlying();if(_fl.length){infoToast((LANG==='en'?'🚀 The spaceship is in use by ':'🚀 Uzay aracını şu an ')+_fl[0]+(LANG==='en'?'. Wait until it lands.':' kullanıyor. İnmesini bekle.'),4);return}}
  if(RIDE.on)dismountRover();
  HELI.on=true;HELI.engine=true;HELI.exiting=false;HELI.landed=true;HELI.vx=HELI.vy=HELI.vz=0;HELI.coll=0;HELI.proColl=0;
  HELI.camYawOff=0;HELI.camPos=null;HELI.lastPYaw=P.yaw=HELI.yaw;P.pitch=0;HELI.airT=0;
@@ -2088,7 +2089,7 @@ function heliDoExit(){
 }
 addEventListener('keydown',e=>{
  if(!started)return;
- if(typeof fuelLabOpen==='function'&&fuelLabOpen())return;
+ if((typeof fuelLabOpen==='function'&&fuelLabOpen())||(typeof kesifOpen==='function'&&kesifOpen()))return;
  if(intro.classList.contains('on')){if(e.code==='Enter'||e.code==='Escape'){e.preventDefault();$h('hiGo').click()}return}
  if(e.code==='KeyH'){if(HELI.on)heliExitReq();else if(heliNear()){if(!HELI.introSeen)openIntro();else boardHeli()}}
  if(!HELI.on)return;
@@ -2904,7 +2905,7 @@ function metImpact(m){
 function metFree(m){for(const o of [m.head,m.trail,m.flash,m.pts,...(m.puffs||[])]){if(!o)continue;scene.remove(o);o.geometry&&o.geometry.dispose&&o.geometry.dispose();o.material&&o.material.dispose()}}
 function tickMeteors(dt){
  if(!started)return;
- if(typeof fuelLabOpen==='function'&&fuelLabOpen())return;
+ if((typeof fuelLabOpen==='function'&&fuelLabOpen())||(typeof kesifOpen==='function'&&kesifOpen()))return;
  METEO.next-=dt;if(METEO.next<=0){METEO.next=70+Math.random()*60;metSpawn()}
  const G=SHIP_MOON?1.62:3.71;
  for(let i=METEO.live.length-1;i>=0;i--){const m=METEO.live[i];m.t+=dt;
@@ -3026,7 +3027,7 @@ function uiDeclutter(){
  document.querySelectorAll('.tag').forEach(t=>{if(t.style.display==='none')return;const r=t.getBoundingClientRect();if(!r.width)return;
   const hit=R.some(q=>r.left<q.right&&r.right>q.left&&r.top<q.bottom&&r.bottom>q.top);t.style.visibility=hit?'hidden':''});
 }
-function tickHunt(dt,t){
+function tickHunt(dt,t){if(typeof tickKesif==='function')try{tickKesif(dt)}catch(e){console.warn('kesif',e)}
  if(!started){huntHud.style.display='none';return}
  huntHud.style.display=(huntEnd.classList.contains('on')||card.classList.contains('on')||(typeof fuelLabOpen==='function'&&fuelLabOpen()))?'none':'';uiDeclutter();
  if(!HUNT.on){if(!huntHud.textContent)huntIdleText();return}
@@ -3287,6 +3288,437 @@ const MP=createMultiplayer({
   avatar:LZS.cfg
  })
 });
+
+/* ================= 🛠️ KÂŞİF ÜSSÜ (v1) =================
+   İniş aracının kalıntılarından 3D yazıcı kur, ambalajdan filament yap,
+   kahramanın kırık parçasını tasarlayıp bas ve onu "uyandır".
+   İlerleme cihazda saklanır; süreler gerçek saatle işler (panel kapalıyken de). */
+const KS_KEY='lbl-kesif-'+(SHIP_MOON?'moon':'mars');
+const ksL=(tr,en)=>(typeof LANG!=='undefined'&&LANG==='en')?en:tr;
+const ksName=()=>{try{return (typeof EXPLORER!=='undefined'&&EXPLORER)||ksL('Kâşif','Explorer')}catch(e){return ksL('Kâşif','Explorer')}};
+/* Test için hızlı mod: adrese ?kesifHizli=1 ekle (1 gün = 2 dk, süreler 1/120) */
+const KS_FAST=(()=>{try{return /kesifHizli=1/.test(location.search+(parent&&parent.location?parent.location.search:''))||localStorage.getItem('lbl-kesif-fast')==='1'}catch(e){return false}})();
+const KS_SC=KS_FAST?1/120:1, KS_DAY=KS_FAST?120e3:864e5;
+const ksDay=()=>Math.floor((Date.now()-new Date().getTimezoneOffset()*60000)/KS_DAY);
+const KS_EVA_PER_DAY=1, KS_PACK_PER_DAY=2;
+let KS={v:1,step:0,inv:{},timer:null,coll:[],sub:{},done:false,eva:{day:-1,n:0},packStart:-1,notif:false};
+try{const o=JSON.parse(localStorage.getItem(KS_KEY)||'null');if(o&&o.v===1)KS=Object.assign(KS,o)}catch(e){}
+/* ---- bildirimler (aşama 1: uygulama açıkken/arka plandayken; aşama 2: sunucudan push) ---- */
+function ksW(){try{return parent&&parent.Notification?parent:window}catch(e){return window}}
+function ksNotifOK(){try{return 'Notification' in ksW()}catch(e){return false}}
+const NK='lbl-notif',NA='lbl-notif-ask';
+function ksPerm(){try{return ksW().Notification.permission}catch(e){return 'unsupported'}}
+function ksNotifPref(){try{return localStorage.getItem(NK)}catch(e){return null}}
+function ksSetPref(v){try{localStorage.setItem(NK,v?'1':'0')}catch(e){}KS.notif=v}
+function ksNotifOn(){return ksNotifPref()!=='0'&&ksPerm()==='granted'}
+function ksNotify(body){if(!ksNotifOn())return;const h=new Date().getHours();if(h>=21||h<9)return;
+ try{const W=ksW(),t=ksL('Kâşif Üssü','Explorer Base'),o={body,icon:'assets/icons/icon-192.png',badge:'assets/icons/icon-192.png',tag:'lbl-kesif'};
+  if(W.navigator.serviceWorker)W.navigator.serviceWorker.getRegistration().then(r=>{if(r)r.showNotification(t,o);else new W.Notification(t,o)}).catch(()=>{});else new W.Notification(t,o)}catch(e){}}
+function ksHidden(){try{return document.hidden||parent.document.hidden}catch(e){return document.hidden}}
+async function ksAskNotif(){if(!ksNotifOK()){ksUI.nfb=ksL('Bu cihaz şu an bildirim desteklemiyor. Uygulamanın sonraki sürümünde açılacak.','This device does not support notifications yet. They will come in the next app version.');kRender();return}
+ if(ksPerm()==='denied'){ksUI.nfb=ksL('Bildirim izni daha önce kapatılmış. Telefonun Ayarlar → Uygulamalar → Left-Behind League → Bildirimler kısmından açabilirsin.','Notifications were blocked before. Turn them on in Settings → Apps → Left-Behind League → Notifications.');kRender();return}
+ try{const p=await ksW().Notification.requestPermission();ksSetPref(p==='granted');ksSave();
+  ksUI.nfb=KS.notif?ksL('🔔 Bildirimler açık. Süresi dolan işler için haber vereceğim (21:00–09:00 arası sessiz).','🔔 Notifications on. I will tell you when timers finish (quiet 21:00–09:00).'):ksL('Bildirim izni verilmedi. İstersen telefon ayarlarından açabilirsin.','Permission was not given. You can turn it on in your phone settings.')}catch(e){}
+ kRender()}
+/* ---- orta ekran izin kutusu (Instagram tarzı ön soru; sistem izni ancak 'İzin ver'e basınca istenir) ---- */
+const kAsk=document.createElement('div');kAsk.id='ksAsk';document.body.appendChild(kAsk);
+['pointerdown','mousedown','touchstart','wheel'].forEach(ev=>kAsk.addEventListener(ev,e=>e.stopPropagation(),{passive:true}));
+function ksAskCount(){try{return +localStorage.getItem(NA)||0}catch(e){return 0}}
+function ksAskShow(reason){if(kAsk.classList.contains('on'))return;
+ try{localStorage.setItem(NA,String(ksAskCount()+1))}catch(e){}
+ const body=reason==='timer'
+  ?ksL('Bu iş saatler sürecek. Bittiğinde telefonuna haber verelim mi? Böylece uygulamayı açıp beklemene gerek kalmaz.','This job will take hours. Shall we let you know on your phone when it is done? Then you do not have to keep the app open.')
+  :ksL('3D yazıcın, filamentin ve yeni dış görev hakkın hazır olduğunda telefonuna haber verelim. Günde en fazla 1 hatırlatma; 21:00–09:00 arası sessiz.','We will tell you when your 3D print, filament or next spacewalk is ready. At most 1 reminder a day; quiet 21:00–09:00.');
+ kAsk.innerHTML=`<div class="bx"><div class="ic">🔔</div><h3>${ksL('Bildirimlere izin ver','Allow notifications')}</h3><p>${body}</p>
+  <button class="yes" data-a="yes">${ksL('İzin ver','Allow')}</button><button class="no" data-a="no">${ksL('Şimdi değil','Not now')}</button>
+  <small>${ksL('İstediğin zaman Kâşif Üssü’ndeki 🔔 düğmesinden değiştirebilirsin.','You can change this any time with the 🔔 button in the Explorer Base.')}</small></div>`;
+ kAsk.classList.add('on');ksTellParent(true)}
+kAsk.addEventListener('click',async e=>{const b=e.target.closest('[data-a]');if(!b)return;
+ kAsk.classList.remove('on');if(!kesifOpen())ksTellParent(false);
+ if(b.dataset.a==='yes'){try{const p=await ksW().Notification.requestPermission();ksSetPref(p==='granted');ksSave();
+   if(typeof infoToast==='function')infoToast(p==='granted'?ksL('🔔 Bildirimler açık!','🔔 Notifications on!'):ksL('Bildirim izni verilmedi. 🔔 düğmesinden sonra açabilirsin.','Permission not given. You can turn it on later with 🔔.'),4)}catch(err){}
+  if(kesifOpen())kRender()}});
+/* ne zaman sorulur: 1) ilk oyunda ~25 sn sonra  2) 'Şimdi değil' dendiyse ilk uzun sayaç başlayınca bir kez daha. Sonra sadece zil. */
+let ksPlayT0=0;
+function ksAskCheck(trigger){
+ if(!ksNotifOK()||ksPerm()!=='default'||ksNotifPref()==='0'&&ksAskCount()>=2)return;
+ const n=ksAskCount();
+ if(trigger==='timer'&&n<2){ksAskShow('timer');return}
+ if(trigger==='play'&&n===0)ksAskShow('play')}
+function ksSave(){try{localStorage.setItem(KS_KEY,JSON.stringify(KS))}catch(e){}}
+const KS_ITEMS={ray:['🦴','Alüminyum ray','Aluminium rail'],motor:['⚙️','Adım motoru','Stepper motor'],tel:['🔥','Isıtıcı tel','Heater wire'],
+ kart:['💾','Kontrol kartı','Control board'],kablo:['🧵','Kablo demeti','Wire harness'],ambalaj:['🛍️','Ambalaj atığı','Packaging waste'],
+ filament:['🧶','Filament (m)','Filament (m)'],parca:['🧩','Basılı parça','Printed part'],yazici:['🖨️','3D yazıcı','3D printer']};
+const SP={gk:['🎧','Görev Kontrol','Mission Control'],ub:['🖥️','ÜB-1 (üs bilgisayarı)','BC-1 (base computer)']};
+const HERO=SHIP_MOON
+ ?{id:'lrv',em:'🏎️',n:['Ay Arabası','Lunar Rover'],acc:['Ay Arabası’nı','the Lunar Rover'],dat:['Ay Arabası’na','the Lunar Rover'],part:['çamurluk uzantısı','fender extension']}
+ :{id:'ing',em:'🚁',n:['Ingenuity','Ingenuity'],acc:['Ingenuity’yi','Ingenuity'],dat:['Ingenuity’ye','Ingenuity'],part:['pervane kanadı','rotor blade']};
+const HN=()=>ksL(...HERO.n),HP=()=>ksL(...HERO.part);
+/* ---- adımlar ---- */
+const KS_STEPS=[
+ {ph:0,kind:'salvage',key:'legs',title:['İniş bacaklarındaki dikmeleri sök','Remove the landing-leg struts'],
+  intro:[['gk','Hoş geldin, %n. Burada kalıcı bir üs kuracağız. İniş aracın bir daha uçmayacak ama parçaları artık bizim hazinemiz.','Welcome, %n. We are going to build a permanent base here. Your lander will never fly again, but its parts are now our treasure.'],
+   ['ub','İlk iş: bacaklardaki alüminyum dikmeler. Hafif, düz ve sağlamlar; yazıcının gövdesi olacaklar. Cıvataların başı altıgen.','First job: the aluminium struts in the legs. Light, straight and strong; they will become the printer frame. The bolt heads are hexagonal.'],
+   ['gk','Dikkat: sökümler araç dışı görev (EVA). Giysinin oksijeni ve pili sınırlı olduğu için günde 1 söküm yapabilirsin.','Note: salvage jobs are spacewalks (EVA). Your suit’s oxygen and battery are limited, so you can do 1 salvage per day.']],
+  tool:'anahtar',bolts:4,give:{ray:4},
+  done:[['ub','4 alüminyum ray envantere eklendi.','4 aluminium rails added to the inventory.']]},
+ {ph:0,kind:'salvage',key:'ant',title:['Anten yön motorlarını sök','Remove the antenna pointing motors'],
+  intro:[['gk','Antenin yönünü çeviren motorlar adım motoru: her komutta küçük ve tam bir açı dönerler. 3D yazıcının hareketi tam olarak buna dayanır.','The motors that point the antenna are stepper motors: each command turns them by a small, exact angle. A 3D printer moves exactly this way.'],
+   ['ub','Motor kapağındaki vidalar yıldız başlı.','The screws on the motor cover have cross heads.']],
+  tool:'tornavida',bolts:2,give:{motor:2},done:[['ub','2 adım motoru eklendi.','2 stepper motors added.']]},
+ {ph:0,kind:'salvage',key:'arm',title:['Numune kolunun eklem motorlarını sök','Remove the sample-arm joint motors'],
+  intro:[['ub','Yazıcının 4 motora ihtiyacı var: sağa-sola (X), ileri-geri (Y), yukarı-aşağı (Z) ve plastiği iten besleyici (E). 2 tane daha lazım.','The printer needs 4 motors: left-right (X), front-back (Y), up-down (Z) and the extruder that pushes the plastic (E). We need 2 more.']],
+  tool:'tornavida',bolts:2,give:{motor:2},done:[['ub','Toplam 4 adım motoru hazır.','4 stepper motors ready in total.']]},
+ {ph:0,kind:'choice',key:'fuse',title:['Batarya ısıtıcısını güvenle sök','Safely remove the battery heater'],
+  intro:[['gk','Uzayda piller soğukta bozulmasın diye küçük ısıtıcılarla sıcak tutulur. O ısıtıcı tel, yazıcının sıcak ucunu ısıtacak.','In space, batteries are kept warm by small heaters so the cold does not damage them. That heater wire will heat the printer nozzle.'],
+   ['ub','Teli sökmeden önce ne yapmalıyız?','What should we do before removing the wire?']],
+  q:[['Sigortayı çekip devreyi kapatırım','Pull the fuse and switch the circuit off',1,'Doğru. Elektrik kesilmeden kablo kesilmez; kısa devre bataryayı da yakabilirdi.','Correct. Never cut a wire before the power is off; a short circuit could have damaged the battery too.'],
+     ['Hemen pense ile keserim','Cut it right away with pliers',0,'Dur! Akım varken kesersen kıvılcım ve kısa devre olur.','Stop! Cutting it while current flows causes sparks and a short circuit.'],
+     ['Teli çekip koparırım','Pull the wire until it snaps',0,'Tel kopar ama uçları zarar görür ve devre açık kalır. Önce gücü kesmeliyiz.','The wire would snap, but the ends would be damaged and the circuit still live. Cut the power first.']],
+  then:{tool:'pense',bolts:2,give:{tel:1}},done:[['ub','Isıtıcı tel güvenle söküldü.','Heater wire removed safely.']]},
+ {ph:0,kind:'salvage',key:'board',title:['Yedek bilgisayar kartını ve kabloları sök','Remove the spare computer board and wiring'],
+  intro:[['gk','Araçta yedek bir uçuş bilgisayarı kartı var. Yazıcının beyni olacak. Kablo demetini de alalım.','There is a spare flight computer board on board. It will be the printer’s brain. Let’s take the wire harness too.']],
+  tool:'tornavida',bolts:3,give:{kart:1,kablo:1},done:[['gk','Söküm tamam! Şimdi bu parçalardan bir yazıcı yapacağız.','Salvage complete! Now we build a printer from these parts.']]},
+ {ph:1,kind:'choice',key:'frame',title:['Yazıcının gövdesini kur','Build the printer frame'],
+  intro:[['ub','4 rayı nasıl birleştirelim?','How should we join the 4 rails?']],
+  q:[['Kare çerçeve: raylar birbirine dik','Square frame: rails at right angles',1,'Evet! X ve Y eksenleri birbirine dik olursa uç düz çizgilerle doğru yere gider.','Yes! When the X and Y axes are at right angles, the nozzle moves in straight lines to the right place.'],
+     ['Üçgen çerçeve','Triangle frame',0,'Üçgen sağlamdır ama eksenler dik olmaz; uç kaydırılmış çizer.','Triangles are strong, but the axes would not be at right angles, so drawings come out skewed.'],
+     ['Tek uzun ray','One long rail',0,'Tek rayla sadece bir doğru boyunca hareket edebiliriz; şekil çizemeyiz.','With one rail we can only move along a single line; we could not draw shapes.']],
+  timer:{dur:3*3600,label:['Somunlar sıkılıyor, çerçeve hizalanıyor','Tightening nuts and squaring the frame']},
+  done:[['ub','Çerçeve kuruldu.','Frame assembled.']]},
+ {ph:1,kind:'wire',key:'wire',title:['Motorları ve ısıtıcıyı karta bağla','Wire the motors and heater to the board'],
+  intro:[['ub','Her motoru kendi girişine bağla. Önce bir parçaya, sonra karttaki girişe dokun.','Connect each part to its own port. Tap a part first, then a port on the board.']],
+  done:[['ub','Kablolama doğru. Kart ilk kez açıldı! 💡','Wiring correct. The board powers up for the first time! 💡']]},
+ {ph:1,kind:'code',key:'code',title:['Yazıcının ilk programını yaz','Write the printer’s first program'],
+  intro:[['gk','3D yazıcılar G-kodu denen basit komutlarla konuşur. Her satır tek bir iş yapar.','3D printers speak simple commands called G-code. Each line does one job.'],
+   ['ub','Satırlara sırayla dokunarak programı kur: önce eksenleri başlangıca götür, ısıtmayı başlat, ısınmayı bekle, sonra hareket et.','Build the program by tapping the lines in order: send the axes home, start heating, wait until hot, then move.']],
+  done:[['ub','Program çalıştı. Ama bir sorun var…','The program ran. But there is a problem…']]},
+ {ph:1,kind:'choice',key:'dir',title:['Ters giden ekseni düzelt','Fix the axis moving backwards'],
+  intro:[['ub','"Y+ 10 mm" dedik ama tabla ileri değil geri gitti. Motor ters yönde dönüyor.','We said "Y+ 10 mm" but the bed moved back instead of forward. The motor is turning the wrong way.']],
+  q:[['Programda Y yönünü ters çeviririm','Invert the Y direction in the settings',1,'Doğru! Gerçek yazıcılarda da en sık yapılan ayarlardan biri; tek satır değişiklikle düzelir.','Correct! It is one of the most common fixes on real printers; one setting fixes it.'],
+     ['Yazıcıyı ters çevirip koyarım','Turn the whole printer around',0,'Bu sefer X ekseni de ters olur. 😄 Ayarı düzeltmek yeter.','Then the X axis would be reversed too. 😄 Fixing the setting is enough.'],
+     ['Motoru söküp aynı şekilde takarım','Remove the motor and refit it the same way',0,'Aynı şekilde takarsan yine aynı yöne döner.','Refit it the same way and it will still turn the same way.']],
+  done:[['ub','Tüm eksenler doğru yönde. ✔','All axes move the right way. ✔']]},
+ {ph:1,kind:'level',key:'level',title:['Tablayı düzle','Level the print bed'],
+  intro:[['gk','Uç ile tabla arasında bir kâğıt kalınlığı, yani yaklaşık 0,1 mm boşluk olmalı. Fazlası olursa plastik yapışmaz, azı olursa uç tablaya sürter.','There should be one sheet of paper, about 0.1 mm, between nozzle and bed. Too much and the plastic will not stick; too little and the nozzle scrapes the bed.'],
+   ['ub','Dört köşenin her birini 0,08 – 0,12 mm arasına getir.','Bring all four corners between 0.08 and 0.12 mm.']],
+  done:[['ub','Tabla düz. 🖨️ 3D yazıcı hazır!','Bed level. 🖨️ The 3D printer is ready!']],give:{yazici:1},use:{ray:4,motor:4,tel:1,kart:1,kablo:1}},
+ {ph:2,kind:'collect',key:'collect',title:['Ambalaj atıklarını topla','Collect packaging waste'],
+  intro:[['gk','Yazıcımız var ama plastiğimiz yok. İnişte yiyecek ve ekipman ambalajları etrafa saçıldı. Onlar bizim hammaddemiz!','We have a printer but no plastic. During landing, food and equipment packaging scattered around. That is our raw material!'],
+   ['ub','Tarayıcım her gün 2 ambalajın yerini bulabiliyor. Paneli kapat, iniş aracının çevresinde parlayanları topla: üstlerinden geçmen yeterli. 6 tane lazım.','My scanner can locate 2 packages per day. Close the panel and collect the glowing ones around the lander: just walk over them. We need 6.']],
+  need:6,done:[['ub','6 ambalaj toplandı.','6 packages collected.']]},
+ {ph:2,kind:'choice',key:'melt',title:['Ambalajı filamente dönüştür','Turn packaging into filament'],
+  intro:[['gk','Uluslararası Uzay İstasyonu’nda 2019’da plastik atığı yazıcı filamentine dönüştüren bir cihaz denendi. Biz de aynısını yapacağız.','In 2019 a device that turns plastic waste into printer filament was tested on the International Space Station. We will do the same.'],
+   ['ub','Yiyecek ambalajları PET plastiği. Kaç derecede eritelim?','The food packaging is PET plastic. At what temperature should we melt it?']],
+  q:[['Yaklaşık 250 °C','About 250 °C',1,'Doğru! PET yaklaşık 250 °C’de erir; tel halinde çekilebilir.','Correct! PET melts at about 250 °C and can be drawn into a strand.'],
+     ['Yaklaşık 150 °C','About 150 °C',0,'Bu sıcaklıkta PET yumuşar ama erimez; tel çekemeyiz.','At this temperature PET softens but does not melt; we could not draw a strand.'],
+     ['Yaklaşık 400 °C','About 400 °C',0,'Fazla sıcak! Plastik yanar ve zararlı duman çıkar.','Too hot! The plastic burns and gives off harmful fumes.']],
+  timer:{dur:4*3600,label:['Parçalanıyor, eritiliyor, tel çekiliyor','Shredding, melting and drawing the strand']},
+  use:{ambalaj:6},give:{filament:12},done:[['ub','12 m filament hazır. 🧶','12 m of filament ready. 🧶']]},
+ {ph:3,kind:'design',key:'design',title:[SHIP_MOON?'Ay Arabası’nın çamurluğunu tasarla':'Ingenuity’nin kanadını tasarla',SHIP_MOON?'Design the Lunar Rover’s fender':'Design Ingenuity’s rotor blade'],
+  intro:SHIP_MOON?[
+   ['gk','Apollo 17’de bir astronotun çekici Ay Arabası’nın çamurluk uzantısına takıldı ve onu kırdı. Tekerlek tozu her yere saçmaya başladı!','On Apollo 17 an astronaut’s hammer caught the Lunar Rover’s fender extension and broke it off. The wheel started spraying dust everywhere!'],
+   ['ub','Yenisini tasarlayalım. Uzunluğu ve kalınlığı seç.','Let’s design a new one. Choose the length and thickness.']]:[
+   ['gk','Ingenuity, Ocak 2024’teki 72. uçuşunda inerken pervane kanadı hasar gördü ve bir daha uçamadı.','Ingenuity’s rotor blade was damaged while landing on its 72nd flight in January 2024, and it never flew again.'],
+   ['ub','Ingenuity’nin pervanesi 1,2 m çapında. Gerçek kanatlar karbon fiberdi; biz plastikten bir yedek basacağız. Ölçüleri seç.','Ingenuity’s rotor is 1.2 m across. The real blades were carbon fibre; we will print a plastic spare. Choose the dimensions.']],
+  done:[['ub','Tasarım onaylandı. Baskıya hazır.','Design approved. Ready to print.']]},
+ {ph:3,kind:'print',key:'print',title:['Parçayı bas','Print the part'],
+  intro:[['ub','Baskı yaklaşık 7 saat sürecek; gerçek yazıcılarda da böyle parçalar saatler alır. Bitince haber vereceğim, bu arada keşfe devam edebilirsin.','The print will take about 7 hours; real printers take hours for parts like this too. I will tell you when it is done; keep exploring meanwhile.']],
+  timer:{dur:7*3600,label:['Katman katman basılıyor','Printing layer by layer']},
+  use:{filament:8},give:{parca:1},done:[['ub','Parça basıldı! 🧩 Şimdi sahibine götürelim.','Part printed! 🧩 Now let’s take it to its owner.']]},
+ {ph:4,kind:'repair',key:'repair',title:[HERO.acc[0]+' onar',(SHIP_MOON?'Repair ':'Repair ')+HERO.acc[1]],
+  intro:[['gk','Parçayı '+HERO.dat[0]+' götür. Yanına gelince “🔧 Tak” düğmesine bas.','Take the part to '+HERO.dat[1]+'. When you are next to it, press “🔧 Fit”.']],
+  done:SHIP_MOON?[
+   ['hero','Çamurluğum! Apollo 17’de astronotlar dört harita sayfasını bantlayıp geçici bir çamurluk yapmıştı. Seninki çok daha şık, teşekkürler %n!','My fender! On Apollo 17 the astronauts taped four map sheets together as a temporary fender. Yours is much nicer, thank you %n!'],
+   ['gk','Harika iş! Kâşif Üssü’nün ilk görevi tamam. 🏅','Great work! The Explorer Base’s first mission is complete. 🏅']]:[
+   ['hero','…Kanadım! Gerçekte artık uçamıyorum ve Jezero’da duruyorum; ama burada yeniden pervanemi döndürebilirim. Teşekkürler %n! 🚁','…My blade! In reality I can no longer fly and I rest in Jezero; but here I can spin my rotor again. Thank you %n! 🚁'],
+   ['gk','Harika iş! Kâşif Üssü’nün ilk görevi tamam. 🏅','Great work! The Explorer Base’s first mission is complete. 🏅']]}
+];
+const KS_PH=[['Söküm','Salvage'],['Yazıcıyı kur','Build the printer'],['Filament','Filament'],['Tasarla ve bas','Design and print'],['Kahramanı uyandır','Wake the hero']];
+const TOOLS={tornavida:['🪛','Tornavida','Screwdriver'],anahtar:['🔧','İngiliz anahtarı','Wrench'],pense:['🗜️','Pense','Pliers']};
+
+/* ---- görünüm ---- */
+(function ksCSS(){const st=document.createElement('style');st.textContent=`
+#kesifBtn{position:fixed;left:50%;bottom:66px;transform:translateX(-50%);z-index:7;display:none;padding:8px 16px;border-radius:999px;border:1px solid rgba(255,209,102,.7);background:rgba(20,14,6,.8);color:#ffe2a8;font:700 14px system-ui,sans-serif;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.4)}
+#kesifBtn b{color:#7CFFB0}
+body.mob-hud-on #kesifBtn{font-size:13px;padding:7px 13px}
+@media (orientation:portrait) and (max-width:600px){body.mob-hud-on #kesifBtn{bottom:244px}}
+#ksAsk{position:fixed;inset:0;z-index:9100;display:none;align-items:center;justify-content:center;background:rgba(4,6,14,.62);padding:16px}
+#ksAsk.on{display:flex}
+#ksAsk .bx{max-width:340px;width:100%;background:linear-gradient(180deg,#2a1f10,#14110d);border:1px solid rgba(255,209,102,.45);border-radius:22px;padding:22px 20px 16px;text-align:center;color:#f4efe6;font:15px/1.45 system-ui,"Segoe UI",sans-serif;box-shadow:0 18px 50px rgba(0,0,0,.6)}
+#ksAsk .ic{font-size:44px;line-height:1;margin-bottom:6px}
+#ksAsk h3{margin:4px 0 8px;font-size:20px;color:#ffd166}
+#ksAsk p{margin:0 0 16px;color:#e6dccb}
+#ksAsk button{display:block;width:100%;border:0;border-radius:14px;padding:12px;font:800 16px system-ui,sans-serif;cursor:pointer;margin-top:8px}
+#ksAsk .yes{background:linear-gradient(135deg,#ffb347,#e2662f);color:#fff}
+#ksAsk .no{background:transparent;color:#cbb79a;border:1px solid rgba(255,255,255,.18)}
+#ksAsk small{display:block;margin-top:10px;font-size:12px;color:#9c9080}
+#kesifAct{position:fixed;right:16px;top:50%;transform:translateY(-50%);z-index:8;display:none;padding:14px 18px;border-radius:16px;border:0;background:linear-gradient(135deg,#ff9a3d,#d8552f);color:#fff;font:800 16px system-ui,sans-serif;cursor:pointer;box-shadow:0 6px 20px rgba(216,85,47,.5)}
+#kesif{position:fixed;inset:0;z-index:9000;display:none;background:radial-gradient(circle at 30% 0%,rgba(40,30,14,.97),rgba(8,8,14,.98));color:#f4efe6;font:15px/1.45 system-ui,"Segoe UI",sans-serif;overflow:auto}
+#kesif.on{display:block}
+#kesif .kw{max-width:1040px;margin:0 auto;padding:14px 14px 28px;display:grid;grid-template-columns:260px 1fr;gap:14px}
+#kesif .kh{grid-column:1/-1;display:flex;align-items:center;gap:10px}
+#kesif .kh h2{margin:0;font-size:22px;color:#ffd166;flex:1}
+#kesif .kh small{display:block;font-size:12.5px;color:#cbb79a;font-weight:500}
+#kesif .x{border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:#fff;border-radius:12px;padding:8px 14px;font:700 14px inherit;cursor:pointer}
+#kesif .side,#kesif .main{background:rgba(255,255,255,.05);border:1px solid rgba(255,209,102,.18);border-radius:16px;padding:12px}
+#kesif .ph{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#ffb86b;margin:10px 0 4px;font-weight:800}
+#kesif .st{font-size:13.5px;padding:3px 0 3px 22px;position:relative;color:#bdb3a4}
+#kesif .st:before{content:'○';position:absolute;left:4px;color:#7d7363}
+#kesif .st.ok{color:#9be7b5}#kesif .st.ok:before{content:'✔';color:#7CFFB0}
+#kesif .st.cur{color:#fff;font-weight:700}#kesif .st.cur:before{content:'▶';color:#ffd166}
+#kesif .dlg{display:flex;gap:10px;align-items:flex-start;background:rgba(0,0,0,.28);border-radius:12px;padding:10px 12px;margin-bottom:8px}
+#kesif .dlg .av{font-size:26px;line-height:1}
+#kesif .dlg b{display:block;font-size:12.5px;color:#ffd166;margin-bottom:2px}
+#kesif .card2{margin-top:10px}
+#kesif h3{margin:0 0 8px;font-size:18px}
+#kesif .opts{display:grid;gap:8px}
+#kesif .opt{text-align:left;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.06);color:#fff;border-radius:12px;padding:10px 12px;font:600 15px inherit;cursor:pointer}
+#kesif .opt.sel{border-color:#ffd166;background:rgba(255,209,102,.14)}
+#kesif .opt.bad{border-color:#ef476f;background:rgba(239,71,111,.15)}
+#kesif .opt.good{border-color:#06d6a0;background:rgba(6,214,160,.15)}
+#kesif .fb{margin-top:8px;font-size:14px;padding:8px 10px;border-radius:10px;background:rgba(0,0,0,.3)}
+#kesif .go{margin-top:12px;border:0;border-radius:12px;padding:11px 18px;font:800 15px inherit;cursor:pointer;background:linear-gradient(135deg,#ffb347,#e2662f);color:#fff}
+#kesif .go[disabled]{opacity:.45;cursor:default}
+#kesif .bar{height:14px;border-radius:999px;background:rgba(255,255,255,.12);overflow:hidden;margin:8px 0}
+#kesif .bar i{display:block;height:100%;background:linear-gradient(90deg,#ffd166,#06d6a0);width:0}
+#kesif .inv{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px}
+#kesif .it{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);border-radius:999px;padding:4px 10px;font-size:13px}
+#kesif .tools{display:flex;gap:8px;flex-wrap:wrap}
+#kesif .tool{font-size:15px;padding:10px 12px}
+#kesif .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#kesif .port,#kesif .part{border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.06);color:#fff;border-radius:10px;padding:9px;font:700 14px inherit;cursor:pointer}
+#kesif .part.sel{border-color:#ffd166;box-shadow:0 0 0 2px rgba(255,209,102,.35)}
+#kesif .part.ok,#kesif .port.ok{border-color:#06d6a0;background:rgba(6,214,160,.12);cursor:default}
+#kesif .code{font-family:ui-monospace,Consolas,monospace;font-size:14px}
+#kesif .prog{min-height:90px;background:#05080d;border:1px solid #2a3b2a;border-radius:10px;padding:8px;color:#7CFFB0;margin-bottom:8px}
+#kesif .corner{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+#kesif .cn{background:rgba(0,0,0,.25);border-radius:12px;padding:8px;text-align:center}
+#kesif .cn .v{font:800 20px ui-monospace,monospace}
+#kesif .cn button{width:44px;height:36px;margin:4px;border-radius:10px;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:#fff;font:800 18px inherit;cursor:pointer}
+#kesif .row{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0}
+#kesif .stat{font-size:13.5px;color:#d9ccb8}
+#kesif .pg{display:none;font-size:12.5px;color:#ffb86b;font-weight:700}
+#kesif .pg i{display:block;height:5px;border-radius:9px;background:rgba(255,255,255,.12);margin-top:4px;overflow:hidden}
+#kesif .pg i b{display:block;height:100%;background:#ffd166}
+@media (max-width:760px),(max-height:640px){#kesif .kw{grid-template-columns:1fr;gap:10px;padding:10px 10px 22px}#kesif .side{display:none}#kesif .pg{display:block}
+ #kesif .dlg{padding:8px 10px;font-size:14px}#kesif .dlg .av{font-size:20px}#kesif .kh h2{font-size:19px}}
+`;document.head.appendChild(st)})();
+const kBtn=document.createElement('button');kBtn.id='kesifBtn';kBtn.type='button';document.body.appendChild(kBtn);
+const kAct=document.createElement('button');kAct.id='kesifAct';kAct.type='button';document.body.appendChild(kAct);
+const kP=document.createElement('div');kP.id='kesif';document.body.appendChild(kP);
+['pointerdown','mousedown','touchstart','wheel'].forEach(ev=>{kP.addEventListener(ev,e=>e.stopPropagation(),{passive:true});kBtn.addEventListener(ev,e=>e.stopPropagation(),{passive:true});kAct.addEventListener(ev,e=>e.stopPropagation(),{passive:true})});
+function kesifOpen(){return kP.classList.contains('on')}
+addEventListener('keydown',e=>{if(!kesifOpen())return;if(e.code==='Escape'){kClose();return}
+ if(e.target&&e.target.id==='ksHoldBtn'&&(e.code==='Space'||e.code==='Enter')){e.preventDefault();if(!e.repeat&&!ksHolding){ksHolding=true;ksHoldT=performance.now()}}},true);
+addEventListener('keyup',e=>{if(kesifOpen()&&e.target&&e.target.id==='ksHoldBtn'&&(e.code==='Space'||e.code==='Enter'))dispatchEvent(new Event('pointerup'))},true);
+kBtn.onclick=()=>kOpen();
+let ksUI={};               /* geçici arayüz durumu (adım içi) */
+function ksTellParent(o){try{parent.postMessage({type:'lbl-overlay',open:o},'*')}catch(e){}}
+function kOpen(){kP.classList.add('on');ksUI={};kRender();ksTellParent(true)}
+function kClose(){kP.classList.remove('on');ksTellParent(false)}
+const ksCur=()=>KS_STEPS[KS.step];
+const ksTxt=(pair)=>ksL(pair[0],pair[1]).replace(/%n/g,ksName());
+function ksAdd(g){for(const k in g)KS.inv[k]=(KS.inv[k]||0)+g[k]}
+function ksUse(g){for(const k in g)KS.inv[k]=Math.max(0,(KS.inv[k]||0)-g[k])}
+function ksNext(){const s=ksCur();if(s&&s.use&&!s.timer)ksUse(s.use);if(s&&s.give&&s.kind!=='salvage')ksAdd(s.give);KS.step++;KS.sub={};KS.timer=null;ksUI={};ksSave();
+ if(KS.step>=KS_STEPS.length){KS.done=true;ksSave()}
+ if(KS_STEPS[KS.step]&&KS_STEPS[KS.step].kind==='collect'){if(KS.packStart<0)KS.packStart=ksDay();ksSave();ksSpawnPacks()}
+ kRender()}
+function ksTimerLeft(){if(!KS.timer)return 0;return Math.max(0,KS.timer.start+KS.timer.dur*1000-Date.now())/1000}
+const fmt=s=>{s=Math.ceil(s);const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return h?h+' sa '+String(m).padStart(2,'0')+' dk':m+':'+String(x).padStart(2,'0')};
+const ksIsEva=s=>s&&(s.kind==='salvage'||(s.kind==='choice'&&s.then));
+const ksEvaLeft=()=>KS.eva.day===ksDay()?Math.max(0,KS_EVA_PER_DAY-KS.eva.n):KS_EVA_PER_DAY;
+function ksEvaUse(){if(KS.sub.eva)return;if(KS.eva.day!==ksDay())KS.eva={day:ksDay(),n:0};KS.eva.n++;KS.sub.eva=1;ksSave()}
+const ksPackAvail=()=>KS.packStart<0?0:Math.min(6,KS_PACK_PER_DAY*(ksDay()-KS.packStart+1));
+function ksUntilTomorrow(){const d=KS_DAY-((Date.now()-new Date().getTimezoneOffset()*60000)%KS_DAY);return d/1000}
+function ksDlg(lines){return lines.map(l=>{const who=l[0];const sp=who==='hero'?[HERO.em,HERO.n[0],HERO.n[1]]:SP[who];
+  return `<div class="dlg"><div class="av">${sp[0]}</div><div><b>${ksL(sp[1],sp[2])}</b>${ksTxt([l[1],l[2]])}</div></div>`}).join('')}
+let ksLastStep=-1;
+function kRender(){
+ if(!kesifOpen())return;
+ const _sc=kP.scrollTop;
+ const s=ksCur();const done=KS.step>=KS_STEPS.length;
+ let side='';let lastPh=-1;
+ KS_STEPS.forEach((st,i)=>{if(st.ph!==lastPh){lastPh=st.ph;side+=`<div class="ph">${ksL(...KS_PH[st.ph])}</div>`}
+  side+=`<div class="st ${i<KS.step?'ok':i===KS.step?'cur':''}">${ksL(st.title[0],st.title[1])}</div>`});
+ const inv=Object.keys(KS.inv).filter(k=>KS.inv[k]>0).map(k=>{const it=KS_ITEMS[k];return `<span class="it">${it[0]} ${ksL(it[1],it[2])} × ${KS.inv[k]}</span>`}).join('')||`<span class="it">${ksL('Envanter boş','Inventory empty')}</span>`;
+ let main='';
+ if(done){main=ksDlg(KS_STEPS[KS_STEPS.length-1].done)+`<div class="card2"><h3>🏅 ${ksL('İlk görev tamam!','First mission complete!')}</h3><p class="stat">${ksL('Sırada güneş panelleri, anten ve diğer kahramanların tamiri var. Yakında!','Next up: solar panels, the antenna and repairing the other heroes. Coming soon!')}</p>
+  <button class="go" data-k="reset">${ksL('Baştan başla','Start over')}</button></div>`}
+ else{
+  const intro=ksDlg(s.intro);
+  main=intro+`<div class="card2"><h3>${ksL(s.title[0],s.title[1])}</h3>${ksStepBody(s)}</div>`;
+ }
+ const reg=(typeof REG!=='undefined'&&REG.name)?(' · '+(REG.name[LANG]||REG.name.tr)):'';
+ kP.innerHTML=`<div class="kw"><div class="kh"><h2>🛠️ ${ksL('Kâşif Üssü','Explorer Base')}<small>${SHIP_MOON?ksL('Ay','Moon'):'Mars'}${reg}</small></h2><button class="x" data-k="notif" title="${ksL('Bildirimler','Notifications')}">${ksNotifOn()?'🔔':'🔕'}</button><button class="x" data-k="close">✕ ${ksL('Kapat','Close')}</button></div>${ksUI.nfb?`<div class="fb" style="grid-column:1/-1">${ksUI.nfb}</div>`:''}
+  <div class="pg">${ksL('Adım','Step')} ${Math.min(KS.step+1,KS_STEPS.length)} / ${KS_STEPS.length} · ${done?'🏅':ksL(...KS_PH[s.ph])}<i><b style="width:${KS.step/KS_STEPS.length*100}%"></b></i></div>
+  <div class="side">${side}</div><div class="main">${main}</div><div class="inv">${inv}</div></div>`;
+ kP.scrollTop=(ksLastStep===KS.step)?_sc:0;ksLastStep=KS.step;
+}
+function ksStepBody(s){
+ const tl=ksTimerLeft();
+ if(KS.timer){const tot=KS.timer.dur,p=Math.min(1,1-tl/tot);
+  return `<p>⏳ ${ksL(KS.timer.label[0],KS.timer.label[1])}</p><div class="bar"><i style="width:${(p*100).toFixed(1)}%"></i></div><p class="stat">${tl>0?ksL('Kalan','Left')+': '+fmt(tl)+' · '+ksL('Paneli kapatabilirsin, süre işlemeye devam eder.','You can close the panel; the timer keeps running.'):''}</p>${tl<=0?`<button class="go" data-k="tdone">✔ ${ksL('Bitti, devam','Done, continue')}</button>`:''}`}
+ if(KS.sub.ok&&s.done)return ksDlg(s.done)+`<button class="go" data-k="next">${ksL('Devam ➜','Continue ➜')}</button>`;
+ if(ksIsEva(s)&&!KS.sub.eva&&ksEvaLeft()<=0)return `<div class="fb">🌙 ${ksL('Bugünkü dış görev (EVA) hakkını kullandın. Giysinin oksijen tankları dolarken dinlen.','You have used today’s spacewalk (EVA). Rest while your suit’s oxygen tanks refill.')}</div><p class="stat">⏳ ${ksL('Yeni EVA','Next EVA')}: ${fmt(ksUntilTomorrow())}</p><p class="stat">${ksL('Gerçekte bir uzay yürüyüşü genelde 6–8 saat sürer; astronotlar arka arkaya her gün dışarı çıkmaz.','A real spacewalk usually lasts 6–8 hours; astronauts do not go outside every single day.')}</p><button class="go" data-k="close">${ksL('Tamam','OK')}</button>`;
+ switch(s.kind){
+  case 'salvage':return ksSalvage(s,s);
+  case 'choice':{
+   if(KS.sub.chosen&&s.then)return ksSalvage(s,s.then);
+   let h='<div class="opts">'+s.q.map((o,i)=>`<button class="opt ${ksUI.pick===i?(o[2]?'good':'bad'):''}" data-k="q" data-i="${i}">${ksL(o[0],o[1])}</button>`).join('')+'</div>';
+   if(ksUI.pick!=null){const o=s.q[ksUI.pick];h+=`<div class="fb">${o[2]?'✅':'❌'} ${ksL(o[3],o[4])}</div>`;
+    if(o[2])h+=`<button class="go" data-k="qok">${ksL('Uygula ➜','Apply ➜')}</button>`}
+   return h}
+  case 'wire':return ksWire();
+  case 'code':return ksCode();
+  case 'level':return ksLevel();
+  case 'collect':{const n=KS.coll.filter(Boolean).length,av=ksPackAvail();
+   return `<p>🛍️ ${ksL('Toplanan','Collected')}: <b>${n} / ${s.need}</b> · ${ksL('Bulunan','Located')}: ${av}</p><div class="bar"><i style="width:${n/s.need*100}%"></i></div>${(n>=av&&n<s.need)?`<p class="stat">🌙 ${ksL('Bugün bulunanların hepsini topladın. Yeni ambalajlar','You collected all located packages. New ones in')}: ${fmt(ksUntilTomorrow())}</p>`:''}
+    ${n>=s.need?`<button class="go" data-k="cdone">${ksL('Hepsi toplandı ➜','All collected ➜')}</button>`:`<button class="go" data-k="close">${ksL('Dışarı çık ve topla','Go outside and collect')}</button>`}`}
+  case 'design':return ksDesign();
+  case 'print':return `<p class="stat">🧶 ${ksL('Gereken filament','Filament needed')}: 8 m · ${ksL('Elindeki','You have')}: ${KS.inv.filament||0} m</p><button class="go" data-k="print" ${(KS.inv.filament||0)<8?'disabled':''}>🖨️ ${ksL('Baskıyı başlat','Start printing')}</button>`;
+  case 'repair':return `<p>${HERO.em} <b>${HN()}</b> · ${ksL('Parça','Part')}: ${HP()}</p><p class="stat">${ksL('İpucu: Sağ üstteki Kâşif defterinde “'+HN()+'” adına dokunursan oraya ışınlanırsın.','Tip: tap “'+HN()+'” in the explorer log (top right) to teleport there.')}</p><button class="go" data-k="close">${ksL('Yola çık','Set off')}</button>`;
+ }
+ return ''}
+function ksSalvage(s,d){
+ const got=KS.sub.bolt||0;
+ if(!ksUI.tool)return `<p>${ksL('Hangi aleti kullanalım?','Which tool should we use?')}</p><div class="tools">${Object.keys(TOOLS).map(k=>`<button class="opt tool" data-k="tool" data-t="${k}">${TOOLS[k][0]} ${ksL(TOOLS[k][1],TOOLS[k][2])}</button>`).join('')}</div>${ksUI.toolBad?`<div class="fb">❌ ${ksUI.toolBad}</div>`:''}`;
+ return `<p>${TOOLS[d.tool][0]} ${ksL('Basılı tut: her basış bir cıvata','Hold: one press per bolt')} · <b>${got} / ${d.bolts}</b></p><div class="bar"><i id="ksHold" style="width:0%"></i></div>
+  <button class="go" id="ksHoldBtn">${ksL('Basılı tut ve sök','Hold to unscrew')}</button>`}
+const WIRE_P=[['X','X ⚙️','X ⚙️'],['Y','Y ⚙️','Y ⚙️'],['Z','Z ⚙️','Z ⚙️'],['E','E ⚙️ (besleyici)','E ⚙️ (extruder)'],['HOT','🔥 Isıtıcı tel','🔥 Heater wire']];
+const WIRE_PORTS=['FAN','Z','HOT','X','E','Y'];
+function ksWire(){const W=KS.sub.w||{};const allOk=WIRE_P.every(p=>W[p[0]]);
+ let h=`<div class="grid2"><div><p class="stat">${ksL('Parçalar','Parts')}</p>${WIRE_P.map(p=>`<button class="part ${W[p[0]]?'ok':ksUI.wsel===p[0]?'sel':''}" data-k="wp" data-p="${p[0]}" style="display:block;width:100%;margin-bottom:6px">${ksL(p[1],p[2])}</button>`).join('')}</div>
+  <div><p class="stat">${ksL('Karttaki girişler','Board ports')}</p>${WIRE_PORTS.map(q=>`<button class="port ${Object.values(W).includes(q)?'ok':''}" data-k="wq" data-q="${q}" style="display:block;width:100%;margin-bottom:6px">⬛ ${q}</button>`).join('')}</div></div>`;
+ if(ksUI.wfb)h+=`<div class="fb">${ksUI.wfb}</div>`;
+ if(allOk)h+=`<button class="go" data-k="ok">${ksL('Kartı aç ➜','Power on ➜')}</button>`;return h}
+const CODE=[['G28','; tüm eksenleri başlangıca götür','; send all axes home'],['M104 S250','; ucu 250 °C’ye ısıtmaya başla','; start heating the nozzle to 250 °C'],['M109 S250','; uç ısınana kadar bekle','; wait until the nozzle is hot'],['G1 X60 Y60 F1500','; tablanın ortasına git','; move to the middle of the bed']];
+function ksCodeOk(seq){const i=c=>seq.indexOf(c);if(seq.length<4)return null;
+ if(i(0)!==0&&!(i(1)===0&&i(0)===1))return ksL('Önce eksenler başlangıç noktasını bilmeli: G28 en başta olmalı (ya da ısıtmadan hemen sonra).','The axes must first find their start point: G28 should come first (or right after starting to heat).');
+ if(i(1)>i(2))return ksL('Önce ısıtmayı başlatmalı (M104), sonra beklemeliyiz (M109).','We must start heating (M104) before waiting for it (M109).');
+ if(i(3)<i(2))return ksL('Uç soğukken hareket edip baskıya başlarsa plastik akmaz. Önce ısınmayı bekle.','If it moves to print while the nozzle is cold, no plastic flows. Wait until it is hot first.');
+ if(i(0)>i(3))return ksL('Başlangıç noktasını bilmeden hareket edemeyiz.','We cannot move before finding the start point.');
+ return true}
+function ksCode(){const seq=KS.sub.seq||[];const res=ksCodeOk(seq);
+ const order=ksUI.order||(ksUI.order=[2,0,3,1]);
+ let h=`<div class="prog code">${seq.map(c=>CODE[c][0]+' <span style="opacity:.6">'+ksL(CODE[c][1],CODE[c][2])+'</span>').join('<br>')||'<span style="opacity:.5">'+ksL('— program boş —','— empty program —')+'</span>'}</div>
+  <div class="opts code">${order.filter(c=>!seq.includes(c)).map(c=>`<button class="opt" data-k="cl" data-c="${c}">${CODE[c][0]} <span style="opacity:.65">${ksL(CODE[c][1],CODE[c][2])}</span></button>`).join('')}</div>`;
+ if(seq.length)h+=`<button class="x" style="margin-top:8px" data-k="cclear">↺ ${ksL('Temizle','Clear')}</button>`;
+ if(res===true)h+=`<div class="fb">✅ ${ksL('Program doğru!','Program correct!')}</div><button class="go" data-k="ok">▶ ${ksL('Çalıştır','Run')}</button>`;
+ else if(typeof res==='string')h+=`<div class="fb">❌ ${res}</div>`;
+ return h}
+function ksLevel(){if(!KS.sub.c){KS.sub.c=[.32,.02,.24,.18]}
+ const c=KS.sub.c,ok=v=>v>=.075&&v<=.125,all=c.every(ok);const N=[ksL('Sol ön','Front left'),ksL('Sağ ön','Front right'),ksL('Sol arka','Back left'),ksL('Sağ arka','Back right')];
+ return `<div class="corner">${c.map((v,i)=>`<div class="cn"><div>${N[i]}</div><div class="v" style="color:${ok(v)?'#7CFFB0':v<.075?'#ef476f':'#ffd166'}">${v.toFixed(2)} mm</div><button data-k="lv" data-i="${i}" data-d="-1">−</button><button data-k="lv" data-i="${i}" data-d="1">+</button></div>`).join('')}</div>
+  <p class="stat">${ksL('Kırmızı: uç tablaya sürtüyor · Sarı: fazla boşluk · Yeşil: tamam','Red: nozzle scrapes the bed · Yellow: too much gap · Green: good')}</p>${all?`<button class="go" data-k="ok">${ksL('Kâğıt testi tamam ➜','Paper test passed ➜')}</button>`:''}`}
+const DES=SHIP_MOON?{
+ a:{t:['Uzunluk','Length'],o:[['Kısa: tekerleğin yarısını örter','Short: covers half the wheel',0,'Toz yine saçılır.','Dust would still spray.'],['Tam: tekerleğin üstünü örter','Full: covers the top of the wheel',1,'',''],['Çok uzun: yere kadar iner','Very long: reaches the ground',0,'Tekerleğe ve kayalara sürter.','It would rub on the wheel and rocks.']]},
+ b:{t:['Kalınlık','Thickness'],o:[['1 mm','1 mm',0,'Ay’ın −150 °C gecesinde plastik gevrekleşir; bu kadar ince olan kırılır.','In the −150 °C lunar night plastic turns brittle; this thin it would crack.'],['3 mm','3 mm',1,'',''],['10 mm','10 mm',0,'Çok ağır ve çok uzun sürede basılır.','Too heavy and takes far too long to print.']]},
+ c:{t:['Şekil','Shape'],o:[['Kavisli (tekerleği saran)','Curved (follows the wheel)',1,'',''],['Düz levha','Flat sheet',0,'Toz kenarlardan yine fışkırır.','Dust would still shoot out at the sides.']]}}:{
+ a:{t:['Kanat uzunluğu','Blade length'],o:[['30 cm','30 cm',0,'Çok kısa: Mars’ın ince havasında yeterince itme üretmez.','Too short: not enough lift in Mars’s thin air.'],['60 cm','60 cm',1,'',''],['120 cm','120 cm',0,'Pervane 1,2 m çapında; tek kanat bu kadar uzun olamaz, diğer pervaneye çarpar.','The rotor is 1.2 m across; one blade cannot be this long, it would hit the other rotor.']]},
+ b:{t:['Profil','Profile'],o:[['Düz levha','Flat plate',0,'Havayı iter ama verimsizdir; Mars’ta bu yetmez.','It pushes air but is inefficient; not enough on Mars.'],['Kanat profili (kavisli)','Airfoil (curved)',1,'',''],['Kalın blok','Thick block',0,'Çok ağır; Ingenuity sadece 1,8 kg.','Far too heavy; Ingenuity weighs only 1.8 kg.']]},
+ c:{t:['Doluluk','Infill'],o:[['%15','15%',0,'Çok hafif ama dönerken eğilip kırılır.','Very light but it would bend and break while spinning.'],['%50','50%',1,'',''],['%100','100%',0,'Sağlam ama ağır ve baskı çok uzun sürer.','Strong but heavy and slow to print.']]}};
+function ksDesign(){const d=KS.sub.d||(KS.sub.d={});let h='';
+ for(const k of ['a','b','c']){const g=DES[k];h+=`<p class="stat" style="margin:8px 0 4px"><b>${ksL(g.t[0],g.t[1])}</b></p><div class="row">${g.o.map((o,i)=>`<button class="opt ${d[k]===i?'sel':''}" data-k="dz" data-g="${k}" data-i="${i}">${ksL(o[0],o[1])}</button>`).join('')}</div>`}
+ const all=['a','b','c'].every(k=>d[k]!=null);
+ if(all&&ksUI.dcheck){const bad=['a','b','c'].map(k=>DES[k].o[d[k]]).filter(o=>!o[2]);
+  if(bad.length)h+=`<div class="fb">❌ ${bad.map(o=>ksL(o[3],o[4])).join(' ')}</div>`;
+  else h+=`<div class="fb">✅ ${ksL('Ön kontrol tamam. Şimdi ÜB-1 parçayı sanal olarak zorlayacak (yaklaşık 1 saat).','Quick check passed. Now BC-1 will stress-test the part virtually (about 1 hour).')}</div><button class="go" data-k="dsim">🧪 ${ksL('Dayanım testini başlat','Start the strength test')}</button>`}
+ else if(all)h+=`<button class="go" data-k="dtest">🧪 ${ksL('Bilgisayarda test et','Test on the computer')}</button>`;
+ return h}
+/* ---- olaylar ---- */
+kP.addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(!b)return;const k=b.dataset.k,s=ksCur();
+ if(k==='close'){kClose();return}
+ if(k==='notif'){if(ksNotifOn()){ksSetPref(false);ksSave();ksUI.nfb=ksL('🔕 Bildirimler kapandı.','🔕 Notifications off.');kRender()}else ksAskNotif();return}
+ if(k==='reset'){KS={v:1,step:0,inv:{},timer:null,coll:[],sub:{},done:false,eva:{day:-1,n:0},packStart:-1,notif:KS.notif};ksSave();kRender();return}
+ if(k==='next'){ksNext();return}
+ if(k==='ok'){KS.sub.ok=true;ksSave();kRender();return}
+ if(k==='tdone'){if(ksTimerLeft()<=0){if(s.use)ksUse(s.use);KS.timer=null;KS.sub.ok=true;ksSave();kRender()}return}
+ if(k==='tool'){const d=(s.kind==='choice'&&s.then)?s.then:s;if(b.dataset.t===d.tool){ksUI.tool=d.tool;ksUI.toolBad=null;ksEvaUse()}else ksUI.toolBad=ksL('Bu alet uymuyor, başka birini dene.','That tool does not fit; try another.');kRender();return}
+ if(k==='q'){if(ksIsEva(s))ksEvaUse();ksUI.pick=+b.dataset.i;kRender();return}
+ if(k==='qok'){if(s.then){KS.sub.chosen=true;ksUI={};ksSave();kRender();return}
+  if(s.timer){KS.timer={start:Date.now(),dur:s.timer.dur*KS_SC,label:s.timer.label};ksSave();kRender();ksAskCheck('timer');return}
+  KS.sub.ok=true;ksSave();kRender();return}
+ if(k==='wp'){ksUI.wsel=b.dataset.p;ksUI.wfb=null;kRender();return}
+ if(k==='wq'){const p=ksUI.wsel,q=b.dataset.q;if(!p){ksUI.wfb=ksL('Önce soldan bir parça seç.','Pick a part on the left first.');kRender();return}
+  if(p===q){KS.sub.w=Object.assign({},KS.sub.w,{[p]:q});ksUI.wsel=null;ksUI.wfb='✅ '+ksL('Bağlandı.','Connected.');ksSave()}
+  else ksUI.wfb='❌ '+(q==='FAN'?ksL('FAN girişi soğutma fanı için; ısıtıcıyı buraya bağlarsan ısınmaz ve fan yanar.','The FAN port is for the cooling fan; the heater would not heat there and the fan would burn out.'):ksL('Bu giriş başka bir parça için. Etiketlere dikkat et.','That port is for another part. Check the labels.'));
+  kRender();return}
+ if(k==='cl'){KS.sub.seq=(KS.sub.seq||[]).concat(+b.dataset.c);ksSave();kRender();return}
+ if(k==='cclear'){KS.sub.seq=[];ksSave();kRender();return}
+ if(k==='lv'){const i=+b.dataset.i;KS.sub.c[i]=Math.max(0,Math.round((KS.sub.c[i]+(+b.dataset.d)*.02)*100)/100);ksSave();kRender();return}
+ if(k==='cdone'){KS.sub.ok=true;ksAdd({ambalaj:s.need});ksSave();kRender();return}
+ if(k==='dz'){(KS.sub.d||(KS.sub.d={}))[b.dataset.g]=+b.dataset.i;ksUI.dcheck=false;ksSave();kRender();return}
+ if(k==='dtest'){ksUI.dcheck=true;kRender();return}
+ if(k==='dsim'){KS.timer={start:Date.now(),dur:3600*KS_SC,label:['Bilgisayar parçayı sanal olarak zorluyor','The computer is stress-testing the part']};ksSave();kRender();ksAskCheck('timer');return}
+ if(k==='print'){KS.timer={start:Date.now(),dur:s.timer.dur*KS_SC,label:s.timer.label};ksSave();kRender();ksAskCheck('timer');return}
+});
+/* basılı tutarak sökme */
+let ksHoldT=0,ksHolding=false;
+kP.addEventListener('pointerdown',e=>{if(e.target&&e.target.id==='ksHoldBtn'){ksHolding=true;ksHoldT=performance.now()}});
+function ksBolt(){ksHolding=false;const s=ksCur();const d=(s.kind==='choice'&&s.then)?s.then:s;KS.sub.bolt=(KS.sub.bolt||0)+1;
+ if(KS.sub.bolt>=d.bolts){ksAdd(d.give);KS.sub.ok=true}ksSave();kRender()}
+['pointerup','pointercancel'].forEach(ev=>addEventListener(ev,()=>{if(ksHolding&&kesifOpen()&&performance.now()-ksHoldT>=1100){ksBolt();return}
+ ksHolding=false;const b=document.getElementById('ksHold');if(b)b.style.width='0%'}));
+function ksHoldTick(){if(!ksHolding||!kesifOpen())return;const b=document.getElementById('ksHold');const p=Math.min(1,(performance.now()-ksHoldT)/1100);if(b)b.style.width=(p*100)+'%';
+ if(p>=1)ksBolt()}
+/* ---- 3D: ambalajlar ---- */
+const KS_PACKS=[];
+function ksSpawnPacks(){for(const m of KS_PACKS)scene.remove(m);KS_PACKS.length=0;
+ const col=[0xd8dde6,0xc9a227,0xe8e8e8,0x9fb6c9,0xe0c48a,0xcfd8dc];
+ const _av=ksPackAvail();for(let i=0;i<6;i++){if(KS.coll[i]||i>=_av)continue;
+  const a=i/6*6.283+.6,r=7+(i%3)*3;let x=LPOS.x+Math.cos(a)*r,z=LPOS.z+Math.sin(a)*r;
+  const g=new THREE.Group();const m=new THREE.Mesh(new THREE.BoxGeometry(.45,.12,.32),new THREE.MeshStandardMaterial({color:col[i],roughness:.35,metalness:.55}));m.rotation.set(.1,a,.05);g.add(m);
+  const fl=new THREE.Mesh(new THREE.CylinderGeometry(.02,.05,1.4,6,1,true),new THREE.MeshBasicMaterial({color:0xffd166,transparent:true,opacity:.18,depthWrite:false}));fl.position.y=.7;g.add(fl);
+  g.position.set(x,H(x,z)+.08,z);g.userData.i=i;scene.add(g);KS_PACKS.push(g)}}
+let ksSpawned=false,ksPackShown=-1;
+/* ---- her kare ---- */
+let ksT=0;
+function tickKesif(dt){
+ ksHoldTick();
+ if(typeof tickVehLimit==='function')tickVehLimit(dt);
+ if(!started){kBtn.style.display='none';kAct.style.display='none';return}
+ if(!ksSpawned){ksSpawned=true;if(ksCur()&&ksCur().kind==='collect'){ksPackShown=ksPackAvail();ksSpawnPacks()}}
+ const cOn=card.classList.contains('on');
+ const busy=(typeof HELI!=='undefined'&&HELI.on)||(typeof fuelLabOpen==='function'&&fuelLabOpen())||kesifOpen();
+ kBtn.style.display=(busy||cOn)?'none':'block';
+ /* ambalaj toplama */
+ const s=ksCur();
+ if(s&&s.kind==='collect'){for(let i=KS_PACKS.length-1;i>=0;i--){const g=KS_PACKS[i];g.rotation.y+=dt*.6;
+   if(Math.hypot(g.position.x-P.x,g.position.z-P.z)<1.6){KS.coll[g.userData.i]=1;scene.remove(g);KS_PACKS.splice(i,1);ksSave();
+    const n=KS.coll.filter(Boolean).length;if(typeof infoToast==='function')infoToast('🛍️ '+ksL('Ambalaj','Package')+' '+n+' / '+s.need+(n>=s.need?' · '+ksL('Kâşif Üssü’ne dön!','Back to the Explorer Base!'):''),2.5)}}}
+ /* kahraman tamiri */
+ let act=false;
+ if(s&&s.kind==='repair'&&!busy){const v=VEH.find(v=>v.id===HERO.id);if(v&&Math.hypot(v.x-P.x,v.z-P.z)<11){act=true;kAct.textContent='🔧 '+ksL('Tak: ','Fit: ')+HP()}}
+ kAct.style.display=act?'block':'none';
+ {const _n=performance.now();if(_n<ksT)return;ksT=_n+500;
+  if(!ksPlayT0)ksPlayT0=_n;else if(_n-ksPlayT0>25000&&!cOn&&!busy)ksAskCheck('play')}
+ if(KS.timer&&!KS.timer.told&&ksTimerLeft()<=0){KS.timer.told=1;ksSave();const m='✅ '+ksL(KS.timer.label[0],KS.timer.label[1])+' — '+ksL('bitti!','done!');
+  if(typeof infoToast==='function')infoToast(m+' '+ksL('Kâşif Üssü’ne bak.','Check the Explorer Base.'),5);if(ksHidden())ksNotify(m);if(kesifOpen())kRender()}
+ if(s&&s.kind==='collect'&&ksPackAvail()!==ksPackShown){ksPackShown=ksPackAvail();ksSpawnPacks()}
+ if(s&&ksIsEva(s)&&!KS.sub.eva&&ksEvaLeft()>0&&KS.evaTold!==ksDay()&&KS.eva.day>=0){KS.evaTold=ksDay();ksSave();
+  if(typeof infoToast==='function')infoToast('🧑‍🚀 '+ksL('Yeni dış görev (EVA) hakkın hazır!','Your new spacewalk (EVA) is ready!'),4);if(ksHidden())ksNotify(ksL('Yeni dış görev hakkın hazır. Sökmeye devam!','Your new spacewalk is ready. Keep salvaging!'))}
+ /* düğme metni */
+ let st='';
+ if(KS.done)st=' 🏅';
+ else if(KS.timer){const l=ksTimerLeft();st=l>0?' ⏳ '+fmt(l):' <b>✔</b>'}
+ else if(s&&ksIsEva(s)&&!KS.sub.eva&&ksEvaLeft()<=0)st=' · 🌙 '+fmt(ksUntilTomorrow());
+ else if(s&&ksIsEva(s)&&!KS.sub.eva)st=' <b>●</b>';
+ else if(s&&s.kind==='collect')st=' · 🛍️ '+KS.coll.filter(Boolean).length+'/'+s.need;
+ else if(s&&s.kind==='repair')st=' · '+HERO.em+' '+HN();
+ kBtn.innerHTML='🛠️ '+ksL('Kâşif Üssü','Explorer Base')+st;
+ if(kesifOpen()&&KS.timer)kRender();
+}
+kAct.onclick=()=>{const s=ksCur();if(!s||s.kind!=='repair')return;ksUse({parca:1});KS.sub.ok=true;ksSave();kOpen()};
+
+/* ================= 🚀 ARAÇ SINIRI (çok oyunculu) =================
+   Her oyuncunun kendi roverı var; uzay aracı odada tektir. */
+function vlFlying(){try{return (typeof MP!=='undefined'&&MP&&typeof MP.othersFlying==='function')?MP.othersFlying():[]}catch(e){return []}}
+let _vlT=0;
+function tickVehLimit(dt){const _n=performance.now();if(_n<_vlT)return;_vlT=_n+500;
+ try{const busy=vlFlying().length>0;if(HELI.obj)HELI.obj.visible=HELI.on||!busy}catch(e){}}
+
 const clock=new THREE.Clock(),tmp=new THREE.Vector3();
 function frame(){
  if(window.__PAUSE){clock.getDelta();setTimeout(()=>requestAnimationFrame(frame),200);return}   /* sayfada görünmüyorken çizme */
