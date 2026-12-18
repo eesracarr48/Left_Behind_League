@@ -42,7 +42,7 @@ canvas#gl{position:fixed;inset:0;width:100%;height:100%;cursor:grab;touch-action
 #langbar{display:flex;gap:8px;margin-bottom:14px}
 #langbar button{padding:7px 20px;font-size:15px;font-weight:600;border:1px solid rgba(150,190,255,.45);border-radius:22px;background:rgba(6,8,14,.6);color:#d7e6ff;cursor:pointer;transition:all .2s}
 #langbar button.on{background:#3f7bff;border-color:#3f7bff;color:#fff;box-shadow:0 4px 16px rgba(60,120,255,.4)}
-#nameRow{margin-top:4px;display:flex;gap:8px;align-items:center}
+#nameRow{margin-top:4px;display:flex;gap:8px;align-items:center;justify-content:center;max-width:100%}
 #nameRow input{padding:11px 16px;font-size:17px;border-radius:26px;border:1px solid rgba(150,190,255,.45);background:rgba(6,8,14,.6);color:#fff;width:min(280px,60vw);outline:none;font-family:inherit}
 #nameRow input::placeholder{color:rgba(215,230,255,.5)}
 #nameRow input:focus{border-color:#3f7bff;box-shadow:0 0 0 3px rgba(63,123,255,.22)}
@@ -263,6 +263,7 @@ body.mob-hud-on #hhWarn{font-size:13px;padding:6px 12px}
 
 /* performans: 3B sahnenin üstündeki bulanık cam efektleri her karede yeniden hesaplanıyordu (telefonda pahalı) */
 *{-webkit-backdrop-filter:none !important;backdrop-filter:none !important}
+#nameRow #nameIn{flex:1 1 auto;min-width:0;width:auto;max-width:280px}#nameRow #ageIn{flex:0 0 84px;width:84px}
 </style></head><body>
 <canvas id="gl"></canvas>
 <div id="visor"></div>
@@ -3251,12 +3252,23 @@ $('ageIn').addEventListener('input',()=>{if(readAge()!=='')ageCheck();else{$('ag
 $('ageIn').addEventListener('keydown',e=>{if(e.key==='Enter'&&ready){e.preventDefault();goBtn.click()}});
 $('nameIn').addEventListener('keydown',e=>{if(e.key==='Enter'&&ready){e.preventDefault();goBtn.click()}});
 const goBtn=$('go');
+/* ---- kayıtlı kâşif: ad ve yaş hatırlanır ---- */
+let lblSaved=null,lblWantDesign=false;
+try{const _d=JSON.parse(localStorage.getItem(LBL_STORAGE));if(_d&&_d.name&&_d.age&&_d.avatar)lblSaved=_d}catch(e){}
+if(lblSaved){$('nameIn').value=lblSaved.name;$('ageIn').value=String(lblSaved.age);readName();try{ageCheck()}catch(e){}
+ const _w=document.createElement('div');_w.id='lblBack';_w.style.cssText='margin:10px 0 0;font-size:14px;text-align:center;opacity:.92';
+ const _t=()=>{_w.innerHTML=(LANG==='en'?'👋 Welcome back, <b>':'👋 Tekrar hoş geldin, <b>')+lblSaved.name.replace(/[<>&]/g,'')+'</b>! '+'<a href="#" id="lblRedesign" style="color:#ffd166">'+(LANG==='en'?'✏️ Change my avatar':'✏️ Avatarımı değiştir')+'</a>';
+  _w.querySelector('#lblRedesign').onclick=e=>{e.preventDefault();lblWantDesign=true;goBtn.click()}};
+ _t();goBtn.insertAdjacentElement('afterend',_w);document.querySelectorAll('#langbar button').forEach(b=>b.addEventListener('click',_t))}
 /* Giriş: ad + 3-15 yaş şartı sağlanmadan simülasyon açılmaz */
 goBtn.onclick=()=>{
  readName();
  if(!nameOk()||readAge()===''){showAgeMsg('ageWait');return}
  if(!ageCheck())return;
  $('start').style.display='none';
+ /* Geri dönen kâşif: kayıtlı avatarla doğrudan devam (tasarım ekranı atlanır) */
+ if(lblSaved&&!lblWantDesign){try{const _d=JSON.parse(localStorage.getItem(LBL_STORAGE));_d.name=EXPLORER;_d.age=Number(readAge());localStorage.setItem(LBL_STORAGE,JSON.stringify(_d))}catch(e){}
+  LZS.cfg={...lblLoadAvatar()};lblFillKid(KID,{...LZS.cfg});started=true;initAudio();setHint(tx('hintLander'));$('orbBtn').style.display='block';MP.start();return}
  /* LBL: önce avatar tasarım ekranı, sonra Ay */
  lblOpenDesigner(()=>{started=true;initAudio();setHint(tx('hintLander'));$('orbBtn').style.display='block'})};
 document.getElementById('finb').onclick=()=>{document.getElementById('fin').style.display='none'};

@@ -5829,7 +5829,7 @@ i18nTree(document.body);
     if (e.target.closest("[data-region]")) openPicker(current || "moon");
   };
 
-  const SIM_VER = "4006e5e8";
+  const SIM_VER = "8e65213c";
   const SIM_CACHE = {};
   function decode(id) {
     if (!SIM_CACHE[id]) SIM_CACHE[id] = fetch("sim/" + id + ".html?v=" + SIM_VER).then(r => r.ok ? r.text() : "").catch(() => "");
