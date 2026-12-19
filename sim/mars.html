@@ -3378,7 +3378,7 @@ goBtn.onclick=()=>{
  $('start').style.display='none';
  /* Geri dönen kâşif: kayıtlı avatarla doğrudan devam (tasarım ekranı atlanır) */
  if(lblSaved&&!lblWantDesign){try{const _d=JSON.parse(localStorage.getItem(LBL_STORAGE));_d.name=EXPLORER;_d.age=Number(readAge());localStorage.setItem(LBL_STORAGE,JSON.stringify(_d))}catch(e){}
-  LZS.cfg={...lblLoadAvatar()};lblFillKid(KID,{...LZS.cfg});started=true;initAudio();setHint(tx('hintLander'));$('orbBtn').style.display='block';MP.start();return}
+  LZS.cfg={...lblLoadAvatar()};lblFillKid(KID,{...LZS.cfg});started=true;initAudio();setHint(tx('hintLander'));$('orbBtn').style.display='block';try{parent.postMessage({type:'lbl-avatar-ready'},'*')}catch(e){}MP.start();return}
  /* LBL: önce avatar tasarım ekranı, sonra Mars */
  lblOpenDesigner(()=>{started=true;initAudio();setHint(tx('hintLander'));$('orbBtn').style.display='block'})};
 document.getElementById('finb').onclick=()=>{document.getElementById('fin').style.display='none'};
@@ -3470,12 +3470,398 @@ function ksAskCheck(trigger){
 function ksSave(){try{localStorage.setItem(KS_KEY,JSON.stringify(KS))}catch(e){}}
 const KS_ITEMS={ray:['🦴','Alüminyum ray','Aluminium rail'],motor:['⚙️','Adım motoru','Stepper motor'],tel:['🔥','Isıtıcı tel','Heater wire'],
  kart:['💾','Kontrol kartı','Control board'],kablo:['🧵','Kablo demeti','Wire harness'],ambalaj:['🛍️','Ambalaj atığı','Packaging waste'],
- filament:['🧶','Filament (m)','Filament (m)'],parca:['🧩','Basılı parça','Printed part'],yazici:['🖨️','3D yazıcı','3D printer']};
+ filament:['🧶','Filament (m)','Filament (m)'],parca:['🧩','Basılı parça','Printed part'],yazici:['🖨️','3D yazıcı','3D printer'],
+ regolit:['🪨','Regolit taşı','Regolith rock'],kompozit:['🧱','Kompozit filament (m)','Composite filament (m)'],firca:['🧹','Fırça','Brush'],plaka:['🛞','Çekiş plakası','Traction plate'],
+ direk:['📏','Anten direği','Antenna mast'],kapak:['🎥','Kamera kapağı','Camera cap'],takoz:['🔺','Takoz','Wedge'],kalem:['🖊️','Şalter aracı','Switch tool'],kap:['🫙','Örnek kabı','Sample box'],
+ destek:['🦿','Panel desteği','Panel support'],hucre:['🔋','Pil hücresi','Battery cell'],kutu:['📦','Pil kutusu','Battery box'],yuva:['🛰️','Anten yuvası','Antenna mount'],telsiz:['📟','Telsiz modülü','Radio module'],role:['📻','Röle istasyonu','Relay station'],canak:['📡','Anten çanağı','Antenna dish'],kanal:['🟧','Kablo kanalı','Cable cover'],kamera:['📷','Kamera kutusu','Camera housing'],siper:['🛡️','Fırça ve siperlik','Brush and shield'],folyo:['✨','Alüminyum folyo','Aluminium foil']};
 const SP={gk:['🎧','Görev Kontrol','Mission Control'],ub:['🖥️','ÜB-1 (üs bilgisayarı)','BC-1 (base computer)']};
 const HERO=SHIP_MOON
  ?{id:'lrv',em:'🏎️',n:['Ay Arabası','Lunar Rover'],acc:['Ay Arabası’nı','the Lunar Rover'],dat:['Ay Arabası’na','the Lunar Rover'],part:['çamurluk uzantısı','fender extension']}
  :{id:'ing',em:'🚁',n:['Ingenuity','Ingenuity'],acc:['Ingenuity’yi','Ingenuity'],dat:['Ingenuity’ye','Ingenuity'],part:['pervane kanadı','rotor blade']};
 const HN=()=>ksL(...HERO.n),HP=()=>ksL(...HERO.part);
+/* ================= KÂŞİF ÜSSÜ: BÖLÜM 2–4 ================= */
+const KS_CH=SHIP_MOON
+ ?[['Yazıcı ve Ay Arabası','The printer and the Lunar Rover'],['Ay’ı dinleyen istasyon','The station that listens to the Moon'],['Kamerası alınan robot','The robot that lost its camera'],['Dünya’ya ışık yansıtan ayna','The mirror that reflects light to Earth']]
+ :[['Yazıcı ve Ingenuity','The printer and Ingenuity'],['Tozlu paneller','Dusty panels'],['Kuma saplanan gezgin','The rover stuck in sand'],['Kayıp sinyal','The lost signal']];
+const mkHero=(id,em,n,acc,dat,part)=>({id,em,n,acc,dat,part});
+/* ortak adımlar */
+const stColl=(ch,ph,key,item,need,col,intro)=>({ch,ph,kind:'collect',key,item,need,col,seed:ch*1.3,title:item==='regolit'?['Regolit taşı topla','Collect regolith rocks']:['Ambalaj topla','Collect packaging'],intro});
+const stMelt=(ch,ph,key)=>({ch,ph,kind:'choice',key,title:['Yeni filament çek','Draw new filament'],
+ intro:[['ub','Ambalajları eritip yeniden tel çekeceğiz. Yazıcının ucu belli bir kalınlıkta filament bekliyor. Kaç milimetre olmalı?','We will melt the packaging and draw new strand. The printer nozzle expects filament of a set thickness. How many millimetres?']],
+ q:[['1,75 mm','1.75 mm',1,'Doğru! Bugün çoğu 3D yazıcı 1,75 mm filament kullanır.','Correct! Most 3D printers today use 1.75 mm filament.'],
+    ['5 mm','5 mm',0,'Çok kalın; besleyiciye girmez, uç tıkanır.','Too thick; it will not fit the extruder and the nozzle clogs.'],
+    ['0,2 mm','0.2 mm',0,'Çok ince; besleyici çekerken kopar.','Too thin; it snaps when the extruder pulls it.']],
+ timer:{dur:4*3600,label:['Ambalaj eritilip 1,75 mm tel çekiliyor','Melting packaging into 1.75 mm strand']},use:{ambalaj:4},give:{filament:8},
+ done:[['ub','8 m yeni filament hazır. 🧶','8 m of new filament ready. 🧶']]});
+const stMix=(ch,ph,key)=>({ch,ph,kind:'choice',key,title:['Regolit ve plastiği karıştır','Mix regolith and plastic'],
+ intro:[['gk','Bilim insanları Ay ve Mars toprağını plastikle karıştırıp 3D yazıcıyla parça basmayı gerçekten deniyor. Taşı Dünya’dan taşımak yerine yerinde bulmak çok daha ucuz.','Scientists really are testing 3D printing with Moon and Mars soil mixed into plastic. Finding material on site is far cheaper than flying it from Earth.'],
+  ['ub','Taşları öğüttüm. Karışımda ne kadar regolit olsun?','I ground the rocks. How much regolith should the mix have?']],
+ q:[['Yaklaşık %30 regolit','About 30% regolith',1,'İyi denge: sert ve hâlâ basılabilir.','A good balance: hard and still printable.'],
+    ['%90 regolit','90% regolith',0,'Plastik çok az kalır, parça ufalanır.','Too little plastic; the part would crumble.'],
+    ['Hiç regolit yok','No regolith',0,'Sadece plastik, kumun üstünde çabuk aşınır.','Plain plastic wears away quickly on sand.']],
+ timer:{dur:5*3600,label:['Regolit öğütülüp plastikle karıştırılıyor','Grinding regolith and mixing it with plastic']},use:{regolit:4},give:{kompozit:8},
+ done:[['ub','8 m sert kompozit filament hazır. 🧱','8 m of tough composite filament ready. 🧱']]});
+const stPrint=(ch,ph,key,mat,amt,dur,give,label)=>({ch,ph,kind:'print',key,mat,title:['Parçayı bas','Print the part'],
+ intro:[['ub','Tasarım hazır, baskıya geçiyoruz. Bitince haber veririm; sen bu arada keşfe devam et.','The design is ready, printing now. I will tell you when it is done; keep exploring meanwhile.']],
+ timer:{dur,label},use:{[mat]:amt},give,done:[['ub','Parça basıldı! Şimdi sahibine götürelim.','Part printed! Now let’s take it to its owner.']]});
+const RG=['#8f8172','#7a6a5c','#a08f7f','#6f655c','#968878','#857565'];
+const RM=['#b5673e','#9c5634','#c27849','#a45d38','#8e4f30','#b86d45'];
+const PK=['#d8dde6','#c9a227','#e8e8e8','#9fb6c9','#e0c48a','#cfd8dc'];
+const KS_MORE=SHIP_MOON?[
+ /* ---------- AY · BÖLÜM 2: ALSEP ---------- */
+ {ch:1,ph:5,kind:'choice',key:'al_why',title:['Kopan kabloyu incele','Inspect the broken cable'],
+  intro:[['gk','Sıradaki kahraman ALSEP: astronotların Ay’a bıraktığı bilim istasyonu. Ay depremlerini, ısıyı ve güneş rüzgârını ölçtü. Aletler ortadaki kutuya kablolarla bağlıydı.','Next hero: ALSEP, the science station astronauts left on the Moon. It measured moonquakes, heat and the solar wind. The instruments were cabled to a central box.'],
+   ['ub','Apollo 16’da bir astronot yürürken ayağını bir kabloya takıp kopardı ve ısı ölçen deney sona erdi. Bu istasyonda da bir kablo kopuk. Neden bu kadar kolay oldu?','On Apollo 16 an astronaut caught his foot on a cable and tore it out, ending the heat-flow experiment. A cable is broken here too. Why did it happen so easily?']],
+  q:[['Giysiyle ayak görünmüyordu, kablo yerde gevşek duruyordu','Feet were hard to see in the suit and the cable lay loose',1,'Doğru. Uzay giysisiyle aşağı bakmak çok zordu; ince kablolar görünmüyordu.','Correct. Looking down in a spacesuit was very hard; thin cables were nearly invisible.'],
+     ['Kablo çok kalındı','The cable was too thick',0,'Tam tersi: ince ve hafifti, o yüzden fark edilmedi.','The opposite: it was thin and light, so nobody noticed it.'],
+     ['Ay’da yerçekimi yok','There is no gravity on the Moon',0,'Ay’da yerçekimi var, Dünya’nınkinin yaklaşık altıda biri.','The Moon has gravity, about one sixth of Earth’s.']],
+  done:[['ub','Çözüm: kabloyu yere sabitleyen, kolay görülen bir koruma kanalı. Önce filament lazım.','Solution: an easy-to-see cover that holds the cable to the ground. First we need filament.']]},
+ stColl(1,6,'al_col','ambalaj',4,PK,[['ub','İniş bölgesinde hâlâ ambalaj var. Tarayıcım her gün 2 tanesini buluyor; 4 tane topla.','There is still packaging around the landing site. My scanner finds 2 a day; collect 4.']]),
+ stMelt(1,6,'al_melt'),
+ {ch:1,ph:6,kind:'design',key:'al_des',title:['Kablo kanalını tasarla','Design the cable cover'],
+  intro:[['ub','Kanalın şeklini, rengini ve kalınlığını seç.','Choose the cover’s shape, colour and thickness.']],
+  des:{a:{t:['Şekil','Shape'],o:[['Kabloyu yere sabitleyen kapalı kanal','A closed channel holding the cable down',1,'',''],['Kabloyu havaya kaldıran direk','A pole lifting the cable up',0,'Devrilir ve kabloyu çeker.','It would tip over and yank the cable.'],['Kablonun etrafına bant','Tape around the cable',0,'Ayak yine takılır.','A foot would still catch it.']]},
+   b:{t:['Renk','Colour'],o:[['Parlak turuncu','Bright orange',1,'',''],['Gri','Grey',0,'Ay toprağıyla aynı renk; yine görünmez.','Same colour as the soil; still invisible.']]},
+   c:{t:['Kalınlık','Thickness'],o:[['1 mm','1 mm',0,'Ay gecesinde yaklaşık −170 °C’de gevrekleşip kırılır.','At about −170 °C in the lunar night it turns brittle and cracks.'],['3 mm','3 mm',1,'','']]}},
+  done:[['ub','Tasarım onaylandı.','Design approved.']]},
+ stPrint(1,6,'al_print','filament',6,5*3600,{kanal:1},['Kablo kanalı basılıyor','Printing the cable cover']),
+ {ch:1,ph:7,kind:'repair',key:'al_fix',hero:mkHero('alsep','📡',['ALSEP İstasyonu','ALSEP Station'],['ALSEP’i','ALSEP'],['ALSEP’e','ALSEP'],['kablo kanalı','cable cover']),use:{kanal:1},
+  act:['🔧 Kabloyu bağla ve kanalı tak','🔧 Reconnect the cable and fit the cover'],
+  intro:[['gk','Kanalı ALSEP’e götür. Yanına gelince düğmeye bas.','Take the cover to ALSEP. Press the button when you are next to it.']],
+  done:[['hero','Sinyal geldi! Ay’ın içini yeniden dinliyorum. Gerçekte bütün istasyonlar 1977’de kapatıldı; burada yeniden Ay depremlerini duyabilirim. Teşekkürler %n!','Signal! I can listen to the Moon again. In reality all the stations were switched off in 1977; here I can hear moonquakes again. Thank you %n!'],
+   ['gk','Bölüm 2 tamam! 🏅 Sırada kamerası alınmış bir robot var.','Chapter 2 complete! 🏅 Next: a robot that lost its camera.']]},
+ /* ---------- AY · BÖLÜM 3: SURVEYOR 3 ---------- */
+ {ch:2,ph:8,kind:'choice',key:'sv_why',title:['Surveyor 3’ün hikâyesi','Surveyor 3’s story'],
+  intro:[['gk','Surveyor 3, 1967’de Ay’a inen insansız bir araç. İki buçuk yıl sonra Apollo 12 astronotları yürüyerek yanına geldi.','Surveyor 3 was an uncrewed lander that touched down in 1967. Two and a half years later the Apollo 12 astronauts walked over to it.'],
+   ['ub','Astronotlar onun kamerasını söküp Dünya’ya götürdü. Neden?','The astronauts removed its camera and took it back to Earth. Why?']],
+  q:[['Ay’da yıllarca kalan parçaların nasıl değiştiğini incelemek için','To study how parts change after years on the Moon',1,'Doğru. Güneş ışığı, sıcak-soğuk ve tozun etkisi laboratuvarda incelendi. Kamera bugün bir müzede.','Correct. The effects of sunlight, heat, cold and dust were studied in the lab. The camera is in a museum today.'],
+     ['Kamera bozulmuştu, tamire götürdüler','It was broken and went for repair',0,'Geri getirilmedi; amaç bilimsel incelemeydi.','It never came back; the goal was scientific study.'],
+     ['Hatıra olsun diye','As a souvenir',0,'Bilimsel bir görevdi, hatıra değil.','It was a science task, not a souvenir.']],
+  done:[['ub','Ona yeni bir kamera kutusu basalım. Bu sefer daha dayanıklı bir malzeme deneyeceğiz.','Let’s print it a new camera housing, with a tougher material this time.']]},
+ stColl(2,9,'sv_col','regolit',4,RG,[['ub','Ay toprağına regolit denir. Tarayıcım her gün 2 uygun taş buluyor; 4 tane topla.','Moon soil is called regolith. My scanner finds 2 suitable rocks a day; collect 4.']]),
+ stMix(2,9,'sv_mix'),
+ {ch:2,ph:10,kind:'design',key:'sv_des',title:['Kamera kutusunu tasarla','Design the camera housing'],
+  intro:[['ub','Surveyor’ın kamerası yukarı bakıp dönen bir aynadan çevreyi görürdü. Kutuyu tasarla.','Surveyor’s camera looked up into a rotating mirror to see around. Design the housing.']],
+  des:{a:{t:['Kutunun rengi','Housing colour'],o:[['Beyaz, güneşi yansıtan','White, reflecting sunlight',1,'',''],['Siyah','Black',0,'Ay gündüzü 100 °C’yi geçer; siyah kutu aşırı ısınır.','Lunar daytime passes 100 °C; a black box overheats.'],['Şeffaf','Transparent',0,'Güneş doğrudan içeri girip kamerayı ısıtır.','Sunlight would pour in and heat the camera.']]},
+   b:{t:['Bakış','View'],o:[['Döner ayna ile çevreyi tara','Scan around with a rotating mirror',1,'',''],['Kamera sabit dursun','Keep the camera fixed',0,'Sadece tek yöne bakar.','It would only see one direction.']]}},
+  done:[['ub','Tasarım onaylandı.','Design approved.']]},
+ stPrint(2,10,'sv_print','kompozit',6,6*3600,{kamera:1},['Kamera kutusu basılıyor','Printing the camera housing']),
+ {ch:2,ph:11,kind:'repair',key:'sv_fix',hero:mkHero('sur3','🤖',['Surveyor 3','Surveyor 3'],['Surveyor 3’ü','Surveyor 3'],['Surveyor 3’e','Surveyor 3'],['kamera kutusu','camera housing']),use:{kamera:1},
+  act:['📷 Kamerayı tak','📷 Fit the camera'],
+  intro:[['gk','Kutuyu Surveyor 3’e götür. Yanına gelince düğmeye bas.','Take the housing to Surveyor 3. Press the button when you are next to it.']],
+  done:[['hero','Yeniden görüyorum! Gerçek kameram Dünya’da bir müzede duruyor; bu yenisiyle Ay’ı tekrar izleyebilirim. Teşekkürler %n!','I can see again! My real camera sits in a museum on Earth; with this one I can watch the Moon again. Thank you %n!'],
+   ['gk','Bölüm 3 tamam! 🏅 Sırada Dünya’ya ışık yansıtan küçük bir ayna var.','Chapter 3 complete! 🏅 Next: a small mirror that reflects light to Earth.']]},
+ /* ---------- AY · BÖLÜM 4: RETROREFLEKTÖR ---------- */
+ {ch:3,ph:12,kind:'choice',key:'re_why',title:['Işık neden zayıf dönüyor?','Why is the light coming back weak?'],
+  intro:[['gk','Retroreflektör, Apollo astronotlarının bıraktığı ayna kutusu. Dünya’dan gönderilen lazer ona çarpıp geri döner; böylece Ay’ın uzaklığı santimetre hassasiyetle ölçülür.','The retroreflector is a box of mirrors left by Apollo astronauts. A laser from Earth bounces back off it, measuring the Moon’s distance to the centimetre.'],
+   ['ub','Bilim insanları dönen ışığın beklenenden zayıf olduğunu fark etti. En olası sebep ne?','Scientists noticed the returning light is weaker than expected. What is the most likely cause?']],
+  q:[['Aynaların üstüne çöken Ay tozu','Moon dust settling on the mirrors',1,'Bilim insanları bunun en olası sebep olduğunu düşünüyor; toz ışığı dağıtıyor.','Scientists think this is the most likely cause; dust scatters the light.'],
+     ['Aynalar kırıldı','The mirrors broke',0,'Kırılsaydı ışık hiç dönmezdi; zayıf da olsa dönüyor.','If broken, no light would return; it still does, just weaker.'],
+     ['Dünya’daki lazer bozuldu','The laser on Earth broke',0,'Sorun yıllar içinde yavaş yavaş arttı; bu da yüzeyde biriken bir şeye işaret ediyor.','The problem grew slowly over years, pointing to something building up on the surface.']],
+  done:[['ub','Tozu temizleyip yanlardan gelen tozu kesecek bir siperlik yapalım.','Let’s clean off the dust and make a shield that blocks dust from the sides.']]},
+ {ch:3,ph:13,kind:'salvage',key:'re_foil',title:['İniş aracından alüminyum folyo sök','Remove aluminium foil from the lander'],
+  intro:[['ub','Siperliğin içi parlak olmalı ki ısınmasın. İniş aracının altın renkli folyosu tam aradığımız şey.','The shield’s inside should be shiny so it stays cool. The lander’s gold-coloured foil is exactly what we need.']],
+  tool:'pense',bolts:2,give:{folyo:1},done:[['ub','Folyo envantere eklendi.','Foil added to the inventory.']]},
+ {ch:3,ph:13,kind:'design',key:'re_des',title:['Temizlik setini tasarla','Design the cleaning kit'],
+  intro:[['ub','Temizleme yöntemini ve siperliği seç.','Choose the cleaning method and the shield.']],
+  des:{a:{t:['Temizleme','Cleaning'],o:[['Yumuşak, antistatik fırça','Soft, anti-static brush',1,'',''],['Hava üflemek','Blowing air',0,'Ay’da hava yok; üfleyecek gaz da çok sınırlı.','There is no air on the Moon, and gas to blow is very limited.'],['Su ile silmek','Wiping with water',0,'Ay’da su ya anında buharlaşır ya da donar.','On the Moon water would instantly boil off or freeze.']]},
+   b:{t:['Siperlik','Shield'],o:[['Yanlardan tozu kesen kısa siperlik','A short shield blocking dust from the sides',1,'',''],['Aynanın önünü kapatan levha','A plate covering the front of the mirror',0,'O zaman lazer de geçemez!','Then the laser could not get through either!']]}},
+  done:[['ub','Tasarım onaylandı.','Design approved.']]},
+ stPrint(3,13,'re_print','filament',6,6*3600,{siper:1},['Fırça ve siperlik basılıyor','Printing the brush and shield']),
+ {ch:3,ph:14,kind:'repair',key:'re_fix',hero:mkHero('retro','🪞',['Retroreflektör','Retroreflector'],['Retroreflektörü','the Retroreflector'],['Retroreflektöre','the Retroreflector'],['fırça ve siperlik','brush and shield']),use:{siper:1,folyo:1},
+  act:['🧹 Aynaları temizle ve siperliği tak','🧹 Clean the mirrors and fit the shield'],
+  intro:[['gk','Seti retroreflektöre götür. Yanına gelince düğmeye bas.','Take the kit to the retroreflector. Press the button when you are next to it.']],
+  done:[['hero','Işık parlak döndü! Dünya’daki teleskoplar beni yeniden net görüyor. Gerçekte bugün bile bana lazer gönderiyorlar. Teşekkürler %n!','The light comes back bright! Telescopes on Earth see me clearly again. In reality they still send lasers to me today. Thank you %n!'],
+   ['gk','Bölüm 4 tamam! 🏅 Sırada Güneş’e bakan bir kamera var.','Chapter 4 complete! 🏅 Next: a camera that looked at the Sun.']]}
+]:[
+ /* ---------- MARS · BÖLÜM 2: INSIGHT ---------- */
+ {ch:1,ph:5,kind:'choice',key:'ins_why',title:['InSight neden sustu?','Why did InSight go silent?'],
+  intro:[['gk','Sıradaki kahraman InSight. 2018’de Mars’a indi ve gezegenin içini anlamak için marsdepremlerini dinledi. 2022’de sustu.','Next hero: InSight. It landed in 2018 and listened to marsquakes to learn about the planet’s interior. It went silent in 2022.'],
+   ['ub','Kayıtlara bakalım: güç her ay biraz daha düşmüş. Sence neden?','Look at the logs: power dropped a little every month. Why do you think?']],
+  q:[['Panellerin üstüne toz çöktü','Dust settled on the panels',1,'Doğru. Yıllarca biriken ince toz güneş ışığının hücrelere ulaşmasını engelledi.','Correct. Years of fine dust stopped sunlight reaching the cells.'],
+     ['Mars çok soğuk','Mars is too cold',0,'Mars soğuk ama InSight buna hazırdı; asıl sorun ışığın panele ulaşamamasıydı.','Mars is cold but InSight was built for it; the real problem was light not reaching the panels.'],
+     ['Pilleri eskidi','Its batteries got old',0,'Piller dolabilseydi çalışırdı; sorun onları dolduracak ışığın gelmemesiydi.','It would have worked if the batteries could charge; the problem was too little light.']],
+  done:[['ub','Gerçekte ekip 2021’de zekice bir şey denedi: robot kolla panelin yanına kum serptiler, rüzgâr kumla birlikte tozun bir kısmını da süpürdü. Biz kalıcı bir çözüm yapalım: bir fırça.','In reality the team tried something clever in 2021: the robotic arm trickled sand next to a panel and the wind carried some dust away with it. Let’s make a lasting fix: a brush.']]},
+ stColl(1,6,'ins_col','ambalaj',4,PK,[['ub','Filamentimiz azaldı. Etrafta hâlâ ambalaj var; tarayıcım her gün 2 tanesini buluyor. 4 tane topla.','We are low on filament. There is still packaging around; my scanner finds 2 a day. Collect 4.']]),
+ stMelt(1,6,'ins_melt'),
+ {ch:1,ph:6,kind:'design',key:'ins_des',title:['Fırçayı tasarla','Design the brush'],
+  intro:[['ub','InSight’ın iki yuvarlak paneli var, her biri yaklaşık 2 m genişliğinde. Fırçanı tasarla.','InSight has two round panels, each about 2 m across. Design your brush.']],
+  des:{a:{t:['Kıllar','Bristles'],o:[['Yumuşak, toz tutmayan (antistatik)','Soft, anti-static',1,'',''],['Metal tel','Metal wire',0,'Panelin camını çizer.','It would scratch the panel glass.'],['Islak sünger','Wet sponge',0,'Mars’ta sıvı su hemen buharlaşır ya da donar.','On Mars liquid water quickly evaporates or freezes.']]},
+   b:{t:['Sap uzunluğu','Handle length'],o:[['20 cm','20 cm',0,'Panelin ortasına uzanamazsın.','You could not reach the middle of the panel.'],['1 m','1 m',1,'',''],['3 m','3 m',0,'Çok uzun ve esnek; fırçayı kontrol edemezsin.','Too long and bendy; you could not control it.']]}},
+  done:[['ub','Tasarım onaylandı.','Design approved.']]},
+ stPrint(1,6,'ins_print','filament',6,5*3600,{firca:1},['Fırça basılıyor','Printing the brush']),
+ {ch:1,ph:7,kind:'repair',key:'ins_fix',hero:mkHero('ins','🛰️',['InSight','InSight'],['InSight’ı','InSight'],['InSight’a','InSight'],['fırça','brush']),use:{},
+  act:['🧹 Panelleri temizle','🧹 Clean the panels'],
+  intro:[['gk','Fırçayı InSight’a götür. Yanına gelince düğmeye bas.','Take the brush to InSight. Press the button when you are next to it.']],
+  done:[['hero','Işık! Panellerim yeniden doluyor… Gerçekte 2022’de enerjim bitti ve sustum; burada yeniden Mars’ın kalbini dinleyebilirim. Teşekkürler %n!','Light! My panels are filling up again… In reality my power ran out in 2022 and I fell silent; here I can listen to Mars’s heart again. Thank you %n!'],
+   ['gk','Bölüm 2 tamam! 🏅 Sırada kuma saplanmış bir gezgin var.','Chapter 2 complete! 🏅 Next: a rover stuck in sand.']]},
+ /* ---------- MARS · BÖLÜM 3: SPIRIT ---------- */
+ {ch:2,ph:8,kind:'choice',key:'sp_why',title:['Spirit neden kurtulamadı?','Why couldn’t Spirit escape?'],
+  intro:[['gk','Spirit 2004’te Gusev Krateri’ne indi. 2006’da sağ ön tekerleği bozuldu; o tekerleği sürükleyerek geri geri sürdü.','Spirit landed in Gusev Crater in 2004. In 2006 its right front wheel failed, so it drove backwards dragging that wheel.'],
+   ['ub','2009’da yumuşak bir kum alanına saplandı. Kurtulamamasının asıl sebebi neydi?','In 2009 it sank into a patch of soft sand. What really stopped it getting out?']],
+  q:[['Yumuşak kum ve dönmeyen ön tekerlek','Soft sand plus the dead front wheel',1,'Doğru. Kum tekerlekleri yuttu, bozuk tekerlek de itemedi. NASA aylarca denedi ama çıkaramadı.','Correct. The sand swallowed the wheels and the broken one could not push. NASA tried for months without success.'],
+     ['Lastiği patladı','A tyre burst',0,'Spirit’in tekerlekleri şişme lastik değil, alüminyumdu.','Spirit’s wheels were aluminium, not inflatable tyres.'],
+     ['Yakıtı bitti','It ran out of fuel',0,'Spirit yakıtla değil güneş enerjisiyle çalışıyordu.','Spirit ran on solar power, not fuel.']],
+  done:[['ub','Tekerleklerin altına tırtıklı çekiş plakaları koyalım. Plastik yetmez; daha sert bir malzeme lazım.','Let’s put ridged traction plates under the wheels. Plastic is not tough enough; we need something harder.']]},
+ stColl(2,9,'sp_col','regolit',4,RM,[['ub','Mars toprağına regolit denir. Tarayıcım her gün 2 uygun taş buluyor; 4 tane topla.','Martian soil is called regolith. My scanner finds 2 suitable rocks a day; collect 4.']]),
+ stMix(2,9,'sp_mix'),
+ {ch:2,ph:10,kind:'design',key:'sp_des',title:['Çekiş plakasını tasarla','Design the traction plate'],
+  intro:[['ub','Plakanın yüzeyini ve rampa eğimini seç.','Choose the plate surface and ramp angle.']],
+  des:{a:{t:['Yüzey','Surface'],o:[['Düz','Flat',0,'Tekerlek düz yüzeyde de kayar.','The wheel would slip on a flat surface too.'],['Tırtıklı','Ridged',1,'',''],['Yuvarlak','Rounded',0,'Tekerlek üstünden yuvarlanıp düşer.','The wheel would roll off it.']]},
+   b:{t:['Rampa eğimi','Ramp angle'],o:[['Yatay (0°)','Flat (0°)',0,'Rampa olmaz; tekerlek kumdan çıkamaz.','No ramp; the wheel cannot climb out of the sand.'],['Hafif (10°)','Gentle (10°)',1,'',''],['Dik (35°)','Steep (35°)',0,'Çok dik; tekerlekler kayar.','Too steep; the wheels would slip.']]}},
+  done:[['ub','Tasarım onaylandı.','Design approved.']]},
+ stPrint(2,10,'sp_print','kompozit',6,6*3600,{plaka:1},['Çekiş plakaları basılıyor','Printing the traction plates']),
+ {ch:2,ph:11,kind:'repair',key:'sp_fix',hero:mkHero('spirit','🚙',['Spirit','Spirit'],['Spirit’i','Spirit'],['Spirit’e','Spirit'],['çekiş plakaları','traction plates']),use:{plaka:1},
+  act:['🔧 Plakaları yerleştir','🔧 Place the plates'],
+  intro:[['gk','Plakaları Spirit’e götür. Yanına gelince düğmeye bas.','Take the plates to Spirit. Press the button when you are next to it.']],
+  done:[['hero','Tekerleklerim tutuyor! Gerçekte 2010’da sustum ve kumda kaldım; burada yeniden yola çıkabilirim. Teşekkürler %n!','My wheels grip! In reality I fell silent in 2010, stuck in the sand; here I can roll again. Thank you %n!'],
+   ['gk','Bölüm 3 tamam! 🏅 Sırada Spirit’in ikizi Opportunity var.','Chapter 3 complete! 🏅 Next: Spirit’s twin, Opportunity.']]},
+ /* ---------- MARS · BÖLÜM 4: OPPORTUNITY ---------- */
+ {ch:3,ph:12,kind:'choice',key:'op_why',title:['Opportunity neden sustu?','Why did Opportunity go silent?'],
+  intro:[['gk','Opportunity’nin 90 gün çalışması planlanmıştı; yaklaşık 15 yıl çalıştı ve 45 km’den fazla yol aldı. Bu bir maraton mesafesinden uzun!','Opportunity was planned to work for 90 days; it lasted about 15 years and drove more than 45 km, longer than a marathon!'],
+   ['ub','2018’de bütün gezegeni saran bir toz fırtınası çıktı ve Opportunity’den bir daha haber alınamadı. Neden?','In 2018 a dust storm wrapped the whole planet and Opportunity was never heard from again. Why?']],
+  q:[['Toz güneşi kapattı, piller boşaldı','Dust blocked the Sun and the batteries drained',1,'Doğru. Gökyüzü aylarca karardı; paneller enerji üretemedi. NASA 2019’da göreve son verdi.','Correct. The sky stayed dark for months and the panels made no power. NASA ended the mission in 2019.'],
+     ['Anteni kırıldı','Its antenna broke',0,'Anten sağlamdı; onu çalıştıracak enerji yoktu.','The antenna was fine; there was no power to run it.'],
+     ['Dünya’dan çok uzaklaştı','Earth got too far away',0,'Mars’ın uzaklığı değişir ama Opportunity yıllarca konuşmuştu; asıl sorun enerjiydi.','The distance to Mars changes, but Opportunity had talked for years; the real problem was power.']],
+  done:[['ub','Ona güçlü yeni bir anten kuralım. Önce bir direk lazım.','Let’s give it a strong new antenna. First we need a mast.']]},
+ {ch:3,ph:13,kind:'salvage',key:'op_mast',title:['İniş aracından anten direğini sök','Remove the antenna mast from the lander'],
+  intro:[['ub','İniş aracının iletişim direği hâlâ sağlam. Cıvataları altıgen başlı.','The lander’s communication mast is still sound. The bolts have hexagonal heads.']],
+  tool:'anahtar',bolts:3,give:{direk:1},done:[['ub','Anten direği envantere eklendi.','Antenna mast added to the inventory.']]},
+ {ch:3,ph:13,kind:'design',key:'op_des',title:['Anteni tasarla','Design the antenna'],
+  intro:[['ub','Dünya çok uzakta, sinyal zayıf gelecek. Anteni tasarla.','Earth is very far away, so the signal will be weak. Design the antenna.']],
+  des:{a:{t:['Şekil','Shape'],o:[['Düz levha','Flat plate',0,'Sinyali bir noktada toplayamaz.','It cannot focus the signal.'],['Çanak (parabolik)','Dish (parabolic)',1,'',''],['Tek tel','Single wire',0,'Her yöne yayar; bu uzaklık için çok zayıf.','It spreads in every direction; far too weak for this distance.']]},
+   b:{t:['Çap','Diameter'],o:[['10 cm','10 cm',0,'Çok küçük; sinyal zayıf kalır.','Too small; the signal stays weak.'],['30 cm','30 cm',1,'',''],['3 m','3 m',0,'Yazıcıya sığmaz ve rüzgârda devrilir.','It will not fit the printer and would blow over.']]},
+   c:{t:['Yüzey','Surface'],o:[['Pürüzlü plastik','Rough plastic',0,'Radyo dalgaları plastikten geçer; yansıtmak için ince bir metal kaplama gerekir.','Radio waves pass through plastic; a thin metal coating is needed to reflect them.'],['Pürüzsüz, metal kaplı','Smooth, metal-coated',1,'','']]}},
+  done:[['ub','Tasarım onaylandı.','Design approved.']]},
+ stPrint(3,13,'op_print','filament',6,8*3600,{canak:1},['Anten çanağı basılıyor','Printing the antenna dish']),
+ {ch:3,ph:14,kind:'repair',key:'op_fix',hero:mkHero('opp','🚙',['Opportunity','Opportunity'],['Opportunity’yi','Opportunity'],['Opportunity’ye','Opportunity'],['anten çanağı ve direk','antenna dish and mast']),use:{canak:1,direk:1},
+  act:['📡 Anteni kur','📡 Set up the antenna'],
+  intro:[['gk','Anteni Opportunity’ye götür. Yanına gelince düğmeye bas.','Take the antenna to Opportunity. Press the button when you are next to it.']],
+  done:[['ub','Anten yerinde. Şimdi onu Dünya’ya çevirmemiz lazım.','The antenna is in place. Now we have to point it at Earth.']]},
+ {ch:3,ph:14,kind:'dial',key:'op_aim',title:['Anteni Dünya’ya çevir','Point the antenna at Earth'],hero:mkHero('opp','🚙',['Opportunity','Opportunity'],['Opportunity’yi','Opportunity'],['Opportunity’ye','Opportunity'],['anten','antenna']),
+  intro:[['ub','Dünya şu an gökyüzünde güneydoğuda, ufkun biraz üstünde. Sinyal çubuklarını doldur.','Right now Earth is in the south-east, a little above the horizon. Fill the signal bars.']],
+  dials:[{n:['Yön','Direction'],v0:40,st:8,lo:128,hi:140,min:0,max:352,u:'°'},{n:['Yükseklik','Elevation'],v0:6,st:4,lo:22,hi:30,min:0,max:90,u:'°'}],
+  done:[['hero','…Bip! Bip! Dünya’yı duyuyorum! Gerçekte 2018’deki toz fırtınasından sonra sustum; burada yeniden mesaj gönderebiliyorum. Teşekkürler %n!','…Beep! Beep! I can hear Earth! In reality I fell silent after the 2018 dust storm; here I can send messages again. Thank you %n!'],
+   ['gk','Bölüm 4 tamam! 🏅 Sırada buzun altında kalan Phoenix var.','Chapter 4 complete! 🏅 Next: Phoenix, trapped under ice.']]}
+];
+
+/* ================= KÂŞİF ÜSSÜ: BÖLÜM 5–8 ================= */
+KS_CH.push(...(SHIP_MOON
+ ?[['Güneşe bakan kamera','The camera that looked at the Sun'],['Eğik duran Falcon','Falcon, the tilted lander'],['Kartal ve kırık şalter','Eagle and the broken switch'],['Turuncu toprak','The orange soil']]
+ :[['Buzun altındaki Phoenix','Phoenix under the ice'],['Viking 2’nin pilleri','Viking 2’s batteries'],['Viking 1 ve yanlış komut','Viking 1 and the wrong command'],['İlk gezgin Sojourner','Sojourner, the first rover']]));
+const PH=(tr,en)=>[tr,en];
+const PH_Q=PH('Sorunu bul','Find the problem'),PH_M=PH('Malzeme','Material');
+const c2Coll=(ch,key,item,col,title)=>({ch,phL:PH_M,kind:'collect',key,item,need:4,col,seed:ch*1.7,title:title||(item==='regolit'?['Regolit taşı topla','Collect regolith rocks']:['Ambalaj topla','Collect packaging']),
+ intro:[['ub',item==='regolit'?'Tarayıcım her gün 2 uygun taş buluyor; 4 tane topla.':'Rüzgâr uzaklardaki ambalaj parçalarını sürüklemiş. Tarayıcım her gün 2 tanesini buluyor; 4 tane topla.',item==='regolit'?'My scanner finds 2 suitable rocks a day; collect 4.':'The wind has dragged packaging scraps from far away. My scanner finds 2 a day; collect 4.']]});
+const MIXQ=[
+ {q:['Regolit ne kadar ince öğütülmeli?','How finely should the regolith be ground?'],o:[['Un gibi ince','Fine as flour',1,'İnce taneler plastiğe iyi karışır ve ucu tıkamaz.','Fine grains mix well and do not clog the nozzle.'],['Çakıl büyüklüğünde','Gravel-sized',0,'Yazıcının ucu yarım milimetreden dar; çakıl ucu tıkar.','The nozzle is under half a millimetre wide; gravel would clog it.'],['Hiç öğütmeden','Not ground at all',0,'Taşlar karışmaz, parça ufalanır.','Rocks would not mix and the part would crumble.']]},
+ {q:['Karışım nerede saklanmalı?','Where should the mix be stored?'],o:[['Kapalı, kuru bir kutuda','In a closed, dry box',1,'Toz ve nem karışmaz, filament temiz kalır.','No dust or moisture gets in; the filament stays clean.'],['Açıkta','Out in the open',0,'Rüzgâr ya da toz içine kum doldurur.','Wind and dust would fill it with sand.'],['Güneşin altında','In direct sunlight',0,'Plastik ısınıp yumuşar ve yapışır.','The plastic would heat up, soften and stick.']]}];
+const c2Mix=(ch,key,v)=>({ch,phL:PH_M,kind:'choice',key,title:['Kompozit filament yap','Make composite filament'],intro:[['ub',MIXQ[v].q[0],MIXQ[v].q[1]]],q:MIXQ[v].o,
+ timer:{dur:5*3600,label:['Regolit öğütülüp plastikle karıştırılıyor','Grinding regolith and mixing it with plastic']},use:{regolit:4},give:{kompozit:8},done:[['ub','8 m kompozit filament hazır. 🧱','8 m of composite filament ready. 🧱']]});
+const c2Melt=(ch,key)=>({ch,phL:PH_M,kind:'choice',key,title:['Yeni filament çek','Draw new filament'],
+ intro:[['ub','Ambalajı eritmeden önce birkaç saat kurutmamız gerekiyor. Neden?','We need to dry the packaging for a few hours before melting it. Why?']],
+ q:[['İçindeki nem eriyikte baloncuk yapar','Trapped moisture makes bubbles in the melt',1,'Doğru. PET plastik nemi içine çeker; nemli eritilirse filament baloncuklu ve kırılgan olur.','Correct. PET absorbs moisture; melted wet, the filament comes out bubbly and brittle.'],['Daha hızlı erisin diye','So it melts faster',0,'Erime hızı asıl sebep değil; sorun nem.','Speed is not the reason; moisture is the problem.'],['Rengi açılsın diye','To lighten its colour',0,'Renk değişmez; sorun içindeki nem.','The colour does not change; the problem is moisture.']],
+ timer:{dur:4*3600,label:['Ambalaj kurutulup eritiliyor','Drying and melting the packaging']},use:{ambalaj:4},give:{filament:8},done:[['ub','8 m yeni filament hazır. 🧶','8 m of new filament ready. 🧶']]});
+const c2Print=(ch,phL,key,mat,amt,dur,give,label)=>({ch,phL,kind:'print',key,mat,title:['Parçayı bas','Print the part'],
+ intro:[['ub','Baskı başlıyor. Bitince haber veririm; sen keşfe devam et.','Printing starts. I will tell you when it is done; keep exploring.']],
+ timer:{dur,label},use:{[mat]:amt},give,done:[['ub','Parça basıldı! Şimdi sahibine götürelim.','Part printed! Now let’s take it to its owner.']]});
+const c2Fix=(ch,phL,key,hero,use,act,done)=>({ch,phL,kind:'repair',key,hero,use,act,
+ intro:[['gk','Parçayı '+hero.dat[0]+' götür. Yanına gelince düğmeye bas.','Take it to '+hero.dat[1]+'. Press the button when you are next to it.']],done});
+const des=(o)=>o;
+const KS_MORE2=SHIP_MOON?(()=>{
+ const H12=mkHero('lm12','🛸',['Intrepid','Intrepid'],['Intrepid’i','Intrepid'],['Intrepid’e','Intrepid'],['kamera kapağı','camera cap']);
+ const H15=mkHero('lm15','🛸',['Falcon','Falcon'],['Falcon’u','Falcon'],['Falcon’a','Falcon'],['takozlar','wedges']);
+ const H11=mkHero('lm11','🦅',['Kartal','Eagle'],['Kartal’ı','Eagle'],['Kartal’a','Eagle'],['şalter aracı','switch tool']);
+ const H17=mkHero('lm17','🛸',['Challenger','Challenger'],['Challenger’ı','Challenger'],['Challenger’a','Challenger'],['örnek kabı','sample box']);
+ return [
+ /* 5 · APOLLO 12 */
+ {ch:4,phL:PH_Q,kind:'choice',key:'a12_why',title:['Canlı yayın neden kesildi?','Why did the live TV cut out?'],
+  intro:[['gk','Apollo 12, Kasım 1969’da Ay’a inen ikinci insanlı görev. Kalkışta roketine iki kez yıldırım çarptı ama görev devam etti!','Apollo 12 was the second crewed Moon landing, in November 1969. Lightning struck its rocket twice at launch, yet the mission carried on!'],
+   ['ub','Ay’daki renkli TV kamerası kısa süre sonra bozuldu ve canlı yayın kesildi. Neden?','Soon after landing the colour TV camera failed and the live broadcast ended. Why?']],
+  q:[['Kamera yanlışlıkla Güneş’e çevrildi','The camera was pointed at the Sun by mistake',1,'Doğru. Astronot Alan Bean kamerayı taşırken Güneş’e doğrulttu; güçlü ışık görüntü sensörünü yaktı.','Correct. Alan Bean pointed it at the Sun while carrying it; the intense light burned out the image sensor.'],
+     ['Ay tozu kamerayı kapladı','Moon dust covered the camera',0,'Toz sorun çıkarabilirdi ama bu sefer sebep çok güçlü ışıktı.','Dust can cause trouble, but this time the cause was intense light.'],
+     ['Kablosu koptu','Its cable snapped',0,'Kablo sağlamdı; sensör yanmıştı.','The cable was fine; the sensor had burned out.']],
+  done:[['ub','Kameraya, Güneş’e dönünce kendiliğinden kapanan bir kapak yapalım.','Let’s make the camera a cap that closes by itself when it faces the Sun.']]},
+ c2Coll(4,'a12_col','regolit',RG),
+ c2Mix(4,'a12_mix',0),
+ {ch:4,phL:PH('Güneş kapağı','Sun cap'),kind:'design',key:'a12_des',title:['Kamera kapağını tasarla','Design the camera cap'],intro:[['ub','Kapağı tasarla.','Design the cap.']],
+  des:{a:{t:['Koruma','Protection'],o:[['Güneş’e dönünce kendiliğinden kapanan kapak','A cap that closes by itself facing the Sun',1,'',''],['Koyu renkli cam','Dark glass',0,'Görüntü kararır ve doğrudan Güneş’e karşı yine yetmez.','The image goes dark and it still is not enough against direct Sun.'],['Koruma yok','No protection',0,'Aynı kaza yeniden olur.','The same accident would happen again.']]},
+   b:{t:['İç yüzey','Inner surface'],o:[['Mat siyah','Matte black',1,'',''],['Parlak','Shiny',0,'Işık içeride sekip görüntüyü bozar.','Light would bounce inside and spoil the picture.']]}},done:[['ub','Tasarım onaylandı.','Design approved.']]},
+ c2Print(4,PH('Güneş kapağı','Sun cap'),'a12_print','kompozit',6,6*3600,{kapak:1},['Kamera kapağı basılıyor','Printing the camera cap']),
+ c2Fix(4,PH('Intrepid','Intrepid'),'a12_fix',H12,{kapak:1},['🎥 Kapağı tak','🎥 Fit the cap'],
+  [['hero','Görüntü geri geldi! Gerçekte o canlı yayın hiç geri gelmedi; burada Ay’ı yeniden Dünya’ya gösterebilirim. Teşekkürler %n!','The picture is back! In reality that broadcast never returned; here I can show the Moon to Earth again. Thank you %n!'],
+   ['gk','Bölüm 5 tamam! 🏅 Sırada eğik duran bir iniş aracı var.','Chapter 5 complete! 🏅 Next: a lander standing at a tilt.']]),
+ /* 6 · APOLLO 15 */
+ {ch:5,phL:PH_Q,kind:'choice',key:'a15_fall',title:['Çekiç ve tüy deneyi','The hammer and feather test'],
+  intro:[['gk','Apollo 15’te astronot Dave Scott bir elinde çekiç, diğerinde şahin tüyüyle durdu ve ikisini aynı anda bıraktı.','On Apollo 15 astronaut Dave Scott held a hammer in one hand and a falcon feather in the other, then let go of both at once.'],
+   ['ub','Hangisi önce yere düştü?','Which hit the ground first?']],
+  q:[['İkisi aynı anda','Both at the same time',1,'Doğru! Dünya’da tüyü yavaşlatan şey hava direnci. Ay’da hava olmadığı için ikisi aynı anda düştü; Galileo’nun yüzyıllar önceki fikri doğrulandı.','Correct! On Earth air slows the feather. With no air on the Moon both fell together, confirming Galileo’s idea from centuries before.'],
+     ['Çekiç','The hammer',0,'Dünya’da öyle olurdu, çünkü hava tüyü yavaşlatır. Ay’da hava yok.','That happens on Earth because air slows the feather. The Moon has no air.'],
+     ['Tüy','The feather',0,'Tüy daha hızlı düşmez; Ay’da ikisi aynı hızla düşer.','The feather does not fall faster; on the Moon both fall at the same rate.']],
+  done:[['ub','Harika. Şimdi asıl soruna bakalım.','Great. Now for the real problem.']]},
+ {ch:5,phL:PH_Q,kind:'choice',key:'a15_tilt',title:['Eğik iniş','A tilted landing'],
+  intro:[['ub','Falcon küçük bir kraterin kenarına indi ve yaklaşık 10° eğik durdu. Bu neden tehlikeliydi?','Falcon landed on the rim of a small crater and stood about 10° tilted. Why was that risky?']],
+  q:[['Kalkışta roket yana doğru itebilirdi','At lift-off the engine could push it sideways',1,'Doğru. Çok eğik bir araç kalkışta yanlış yöne gidebilir. Falcon’un eğimi sınırın içinde kaldı ve astronotlar sorunsuz kalktı.','Correct. A badly tilted craft can head the wrong way at lift-off. Falcon stayed within limits and the crew left safely.'],
+     ['Astronotlar kayıp düşerdi','The astronauts would slip and fall',0,'Asıl tehlike kalkıştaki roketin yönüydü.','The real danger was the rocket’s direction at lift-off.'],
+     ['Hiç tehlikesi yoktu','It was not risky at all',0,'Eğim fazla olsaydı kalkış tehlikeye girerdi.','Too much tilt would have made lift-off dangerous.']],
+  done:[['ub','Ayaklarının altına takoz koyup Falcon’u düzleyelim.','Let’s put wedges under its legs and level Falcon.']]},
+ c2Coll(5,'a15_col','ambalaj',PK),
+ c2Melt(5,'a15_melt'),
+ {ch:5,phL:PH('Takoz','Wedges'),kind:'design',key:'a15_des',title:['Takozu tasarla','Design the wedge'],intro:[['ub','Takozu tasarla.','Design the wedge.']],
+  des:{a:{t:['Şekil','Shape'],o:[['Kama (bir ucu kalın)','Wedge (thick at one end)',1,'',''],['Küp','Cube',0,'Eğimi kademeli düzeltemez.','It cannot correct the tilt gradually.'],['Top','Ball',0,'Ayak altında yuvarlanır.','It would roll out from under the leg.']]},
+   b:{t:['Alt yüzey','Underside'],o:[['Tırtıklı','Ridged',1,'',''],['Kaygan','Smooth',0,'Tozun üstünde kayar.','It would slide on the dust.']]}},done:[['ub','Tasarım onaylandı.','Design approved.']]},
+ c2Print(5,PH('Takoz','Wedges'),'a15_print','filament',6,5*3600,{takoz:1},['Takozlar basılıyor','Printing the wedges']),
+ c2Fix(5,PH('Falcon','Falcon'),'a15_fix',H15,{takoz:1},['🔧 Takozları yerleştir','🔧 Place the wedges'],[['ub','Takozlar yerinde. Şimdi aracı düzle.','The wedges are in place. Now level the lander.']]),
+ {ch:5,phL:PH('Falcon','Falcon'),kind:'dial',key:'a15_level',hero:H15,meter:'📐',okTxt:['Düzlendi ➜','Level ➜'],title:['Falcon’u düzle','Level Falcon'],
+  intro:[['ub','Sol taraf aşağıda. Takozları ayarla; eğim göstergesi dolunca araç düzdür.','The left side is low. Adjust the wedges; when the gauge is full the lander is level.']],
+  dials:[{n:['Sol takoz','Left wedge'],v0:0,st:2,lo:8,hi:10,min:0,max:20,u:' cm'},{n:['Sağ takoz','Right wedge'],v0:10,st:2,lo:0,hi:2,min:0,max:20,u:' cm'}],
+  done:[['hero','Dümdüz durdum! Gerçekte eğik hâlimle bile astronotlarım sorunsuz kalkmıştı ama böylesi çok daha rahat. Teşekkürler %n!','I stand perfectly level! In reality my crew lifted off fine even with the tilt, but this is much better. Thank you %n!'],
+   ['gk','Bölüm 6 tamam! 🏅 Sırada Ay’a ilk inen araç var: Kartal.','Chapter 6 complete! 🏅 Next: the first lander on the Moon, Eagle.']]},
+ /* 7 · APOLLO 11 KARTAL */
+ {ch:6,phL:PH_Q,kind:'choice',key:'a11_alarm',title:['1202 alarmı','The 1202 alarm'],
+  intro:[['gk','20 Temmuz 1969: Kartal Ay’a inerken bilgisayarı “1202” alarmı verdi.','20 July 1969: as Eagle descended to the Moon, its computer flashed a “1202” alarm.'],['ub','Bu alarm ne demekti?','What did the alarm mean?']],
+  q:[['Bilgisayara aynı anda çok iş geldi; o da önemli işleri öne aldı','Too many jobs at once; it put the important ones first',1,'Doğru. Margaret Hamilton’ın ekibinin yazdığı yazılım önemsiz işleri bırakıp inişe odaklandı; iniş devam etti.','Correct. Software written by Margaret Hamilton’s team dropped less important jobs and focused on landing, so the landing went on.'],
+     ['Yakıt bitti','The fuel ran out',0,'Yakıt azalmıştı ama alarm bilgisayarın iş yüküyle ilgiliydi.','Fuel was low, but the alarm was about the computer’s workload.'],
+     ['Motor bozuldu','The engine failed',0,'Motor çalışıyordu; alarm bilgisayarın iş yüküyle ilgiliydi.','The engine was fine; the alarm was about the computer’s workload.']],
+  done:[['ub','ÜB-1’e de aynı akıllı sıralamayı öğretelim.','Let’s teach BC-1 the same smart ordering.']]},
+ {ch:6,phL:PH('Öncelik','Priority'),kind:'order',key:'a11_prio',title:['İşleri önceliğe göre sırala','Order the jobs by priority'],
+  intro:[['ub','Aynı anda dört iş geldi. Kural: önce güvenli iniş, sonra iletişim, en son fotoğraf. Motoru ayarlamak için önce yüksekliği bilmek gerekir.','Four jobs arrived at once. Rule: safe landing first, then communication, photos last. To set the engine you must first know your height.']],
+  lines:[['İRTİFA ölç','; yere ne kadar kaldı?','; how far to the ground?'],['MOTOR itkisini ayarla','; yavaşla','; slow down'],['TELSİZ Dünya’ya rapor ver','; durum bildir','; report status'],['FOTOĞRAF çek','; hatıra','; souvenir']],
+  order:[0,1,2,3],why:[['Önce yüksekliği öğren; onu bilmeden motoru doğru ayarlayamazsın.','Measure height first; without it you cannot set the engine.'],['Motor ayarı güvenli iniş için hayati; iletişimden önce gelir.','Setting the engine is vital for landing; it comes before communication.'],['Rapor önemli ama iniş bittikten sonra da gönderilebilir.','The report matters but can be sent after landing.'],['Fotoğraf en son; bekleyebilir.','Photos go last; they can wait.']],
+  done:[['ub','Sıralama doğru. ✔','Order correct. ✔']]},
+ {ch:6,phL:PH_Q,kind:'choice',key:'a11_pen',title:['Kırık şalter','The broken switch'],
+  intro:[['ub','İnişten sonra astronotlar kalkış motorunu hazırlayan bir şalterin kırıldığını gördü. Buzz Aldrin ne yaptı?','After landing the crew found a broken switch needed to arm the ascent engine. What did Buzz Aldrin do?']],
+  q:[['Keçeli kalemin ucunu sokup şalteri bastırdı','Pushed it in with the tip of a felt-tip pen',1,'Doğru! Kalem plastikti, elektrik iletmiyordu; şalteri güvenle itti ve Kartal kalkabildi.','Correct! The pen was plastic and did not conduct electricity; it pushed the switch safely and Eagle could lift off.'],
+     ['Metal bir kalem kullandı','Used a metal pen',0,'Metal elektriği iletir, kısa devre yapabilirdi.','Metal conducts electricity and could cause a short circuit.'],
+     ['Dünya’dan yedek parça bekledi','Waited for a spare part from Earth',0,'Ay’a parça gönderilemezdi!','No spare part could be sent to the Moon!']],
+  done:[['ub','Kartal için kendi şalter aracımızı basalım.','Let’s print our own switch tool for Eagle.']]},
+ c2Coll(6,'a11_col','regolit',RG),
+ c2Mix(6,'a11_mix',1),
+ {ch:6,phL:PH('Şalter aracı','Switch tool'),kind:'design',key:'a11_des',title:['Şalter aracını tasarla','Design the switch tool'],intro:[['ub','Aracı tasarla.','Design the tool.']],
+  des:{a:{t:['Malzeme','Material'],o:[['Plastik (yalıtkan)','Plastic (insulating)',1,'',''],['Metal','Metal',0,'Elektriği iletir; kısa devre riski.','It conducts electricity; risk of a short circuit.']]},
+   b:{t:['Uç','Tip'],o:[['İnce ve küt','Thin and blunt',1,'',''],['Sivri','Pointed',0,'Kırılıp şalterin içinde kalabilir.','It could snap off inside the switch.']]}},done:[['ub','Tasarım onaylandı.','Design approved.']]},
+ c2Print(6,PH('Şalter aracı','Switch tool'),'a11_print','kompozit',6,5*3600,{kalem:1},['Şalter aracı basılıyor','Printing the switch tool']),
+ c2Fix(6,PH('Kartal','Eagle'),'a11_fix',H11,{kalem:1},['🖊️ Şalteri bas','🖊️ Press the switch'],
+  [['hero','Kalkış motoru hazır! Gerçekte Buzz’ın kalemi beni kurtarmıştı; şimdi de seninki. Teşekkürler %n!','Ascent engine armed! In reality Buzz’s pen saved me; now yours did. Thank you %n!'],
+   ['gk','Bölüm 7 tamam! 🏅 Son bölüm: Ay’a inen son insanlı görev, Apollo 17.','Chapter 7 complete! 🏅 Final chapter: Apollo 17, the last crewed Moon landing.']]),
+ /* 8 · APOLLO 17 */
+ {ch:7,phL:PH_Q,kind:'choice',key:'a17_soil',title:['Turuncu toprak','The orange soil'],
+  intro:[['gk','Apollo 17 (Aralık 1972), şimdiye kadar Ay’a inen son insanlı görev. Ekipte ilk kez bir jeolog vardı: Harrison Schmitt.','Apollo 17 (December 1972) is the last crewed Moon landing so far. For the first time a geologist was aboard: Harrison Schmitt.'],
+   ['ub','Schmitt yerde turuncu renkli toprak buldu. Neydi?','Schmitt found orange-coloured soil. What was it?']],
+  q:[['Eski volkanik patlamalardan kalan küçük cam boncuklar','Tiny glass beads from ancient volcanic eruptions',1,'Doğru! Milyarlarca yıl önce Ay’daki volkanlar lav püskürttü; damlacıklar hızla soğuyup küçük cam boncuklara dönüştü.','Correct! Billions of years ago lunar volcanoes sprayed lava; the droplets cooled quickly into tiny glass beads.'],
+     ['Pas','Rust',0,'Paslanma için su ve oksijen gerekir; Ay’da yok denecek kadar az.','Rust needs water and oxygen, which the Moon barely has.'],
+     ['Uzay aracından dökülen boya','Paint from a spacecraft',0,'Hayır, doğal bir Ay malzemesiydi.','No, it was a natural lunar material.']],
+  done:[['ub','Turuncu toprak örnekleri toplayıp güvenli bir kaba koyalım.','Let’s collect orange soil samples and seal them in a safe box.']]},
+ c2Coll(7,'a17_col','regolit',['#e08a3c','#d47a2e','#e89a52','#c96f28','#f0a35e','#d9822f'],['Turuncu toprak örneği topla','Collect orange soil samples']),
+ {ch:7,phL:PH('Örnek kabı','Sample box'),kind:'design',key:'a17_des',title:['Örnek kabını tasarla','Design the sample box'],intro:[['ub','Kabı tasarla.','Design the box.']],
+  des:{a:{t:['Kapak','Lid'],o:[['Hava geçirmez, vidalı kapak','Airtight screw lid',1,'',''],['Açık kap','Open tray',0,'Örnek dökülür.','The sample would spill.'],['Bez torba','Cloth bag',0,'İnce toz dışarı kaçar.','Fine dust would escape.']]},
+   b:{t:['Etiket','Label'],o:[['Yer ve tarih yazılı etiket','Label with place and date',1,'',''],['Etiketsiz','No label',0,'Jeologlar her örneğin nereden geldiğini bilmeli.','Geologists must know where each sample came from.']]}},done:[['ub','Tasarım onaylandı.','Design approved.']]},
+ c2Print(7,PH('Örnek kabı','Sample box'),'a17_print','kompozit',4,6*3600,{kap:1},['Örnek kabı basılıyor','Printing the sample box']),
+ c2Fix(7,PH('Challenger','Challenger'),'a17_fix',H17,{kap:1,regolit:4},['🫙 Örnekleri kaba koy ve mühürle','🫙 Seal the samples in the box'],
+  [['hero','Turuncu toprak güvende! Apollo 17’den bu yana Ay’a kimse inmedi ama insanlar yeniden gelmeye hazırlanıyor. Belki bir gün sen de geleceksin, %n!','The orange soil is safe! Nobody has landed on the Moon since Apollo 17, but people are preparing to return. Maybe one day you will come too, %n!'],
+   ['gk','Kâşif Üssü’nün bütün görevleri tamam! 🏅 Ay’ın unutulmuş kahramanlarını tek tek uyandırdın.','Every Explorer Base mission is complete! 🏅 You woke the Moon’s forgotten heroes one by one.']])
+ ]})():(()=>{
+ const HP=mkHero('pho','🛰️',['Phoenix','Phoenix'],['Phoenix’i','Phoenix'],['Phoenix’e','Phoenix'],['panel destekleri','panel supports']);
+ const HV2=mkHero('vik2','🛰️',['Viking 2','Viking 2'],['Viking 2’yi','Viking 2'],['Viking 2’ye','Viking 2'],['pil kutusu','battery box']);
+ const HV1=mkHero('vik1','🛰️',['Viking 1','Viking 1'],['Viking 1’i','Viking 1'],['Viking 1’e','Viking 1'],['anten yuvası','antenna mount']);
+ const HS=mkHero('soj','🤖',['Sojourner','Sojourner'],['Sojourner’ı','Sojourner'],['Sojourner’a','Sojourner'],['röle istasyonu','relay station']);
+ return [
+ /* 5 · PHOENIX */
+ {ch:4,phL:PH_Q,kind:'choice',key:'ph_ice',title:['Kaybolan beyaz parçalar','The vanishing white bits'],
+  intro:[['gk','Phoenix 2008’de Mars’ın kuzey kutbuna yakın bir yere indi. Kazdığı toprağın altında beyaz parçalar buldu; birkaç gün sonra kayboldular.','Phoenix landed near Mars’s north pole in 2008. It dug up white bits under the soil; a few days later they had vanished.'],['ub','Bu beyaz parçalar neydi?','What were they?']],
+  q:[['Su buzu','Water ice',1,'Doğru! Phoenix, Mars toprağının hemen altında su buzu olduğunu gördü. Buz, güneşte doğrudan buhara dönüştü.','Correct! Phoenix found water ice just under the soil. In sunlight it turned straight into vapour.'],
+     ['Tuz','Salt',0,'Tuz güneşte kaybolmaz.','Salt does not vanish in sunlight.'],
+     ['Kar','Snow',0,'Kar yağmamıştı; buz toprağın altındaydı.','It had not snowed; the ice was under the soil.']],
+  done:[['ub','Harika bir keşif. Ama Phoenix kışa dayanamadı…','A great discovery. But Phoenix did not survive the winter…']]},
+ {ch:4,phL:PH_Q,kind:'choice',key:'ph_why',title:['Phoenix neden sustu?','Why did Phoenix go silent?'],
+  intro:[['ub','Kış gelince Phoenix sustu. 2010’da çekilen fotoğraflarda güneş panellerinden biri kırık görünüyordu. Neden?','When winter came Phoenix went silent. Photos taken in 2010 showed one of its solar panels broken. Why?']],
+  q:[['Üstünde biriken karbondioksit buzunun ağırlığı','The weight of carbon dioxide ice piling up on it',1,'Doğru. Kutup kışında havadaki karbondioksit donup panellerin üstünde kalın bir buz tabakası oluşturdu.','Correct. In the polar winter carbon dioxide froze out of the air and built a thick layer of ice on the panels.'],
+     ['Bir göktaşı çarptı','A meteorite hit it',0,'Böyle bir iz yok; sebep kışın biriken buzdu.','There is no sign of that; the cause was winter ice.'],
+     ['Rüzgâr kopardı','The wind tore it off',0,'Mars’ın havası çok ince; rüzgâr paneli koparacak kadar güçlü değil.','Mars’s air is very thin; the wind is not strong enough to tear off a panel.']],
+  done:[['ub','Panellere kışın katlanabilen destekler yapalım.','Let’s make supports that let the panels fold up for winter.']]},
+ c2Coll(4,'ph_col','regolit',RM),
+ c2Mix(4,'ph_mix',0),
+ {ch:4,phL:PH('Kış koruması','Winter guard'),kind:'design',key:'ph_des',title:['Kış korumasını tasarla','Design the winter guard'],intro:[['ub','Paneller kışı nasıl geçirsin?','How should the panels get through winter?']],
+  des:{a:{t:['Kışın panel','Panel in winter'],o:[['Dik katlanır, buz kayıp düşer','Folds upright so ice slides off',1,'',''],['Yatay kalır','Stays flat',0,'Buz üstünde birikir; ağırlık paneli kırar.','Ice piles up on it and the weight breaks it.']]},
+   b:{t:['Destek','Support'],o:[['Altında destek dikmesi','A strut underneath',1,'',''],['Destek yok','No support',0,'Panel yükü tek başına taşıyamaz.','The panel cannot carry the load alone.']]}},done:[['ub','Tasarım onaylandı.','Design approved.']]},
+ c2Print(4,PH('Kış koruması','Winter guard'),'ph_print','kompozit',6,6*3600,{destek:1},['Panel destekleri basılıyor','Printing the panel supports']),
+ c2Fix(4,PH('Phoenix','Phoenix'),'ph_fix',HP,{destek:1},['🔧 Destekleri tak','🔧 Fit the supports'],
+  [['hero','Panellerim kışa hazır! Gerçekte 2008 kışında sustum ve buz panelimi kırdı; burada baharı görebileceğim. Teşekkürler %n!','My panels are ready for winter! In reality I went silent in the 2008 winter and ice broke my panel; here I will see spring. Thank you %n!'],
+   ['gk','Bölüm 5 tamam! 🏅 Sırada pilleri tükenen Viking 2 var.','Chapter 5 complete! 🏅 Next: Viking 2, whose batteries failed.']]),
+ /* 6 · VIKING 2 */
+ {ch:5,phL:PH_Q,kind:'choice',key:'v2_why',title:['Viking 2 neden sustu?','Why did Viking 2 go silent?'],
+  intro:[['gk','Viking 2, 1976’da Utopia Planitia’ya indi. Viking ikizleri Mars’ta yaşam arayan ilk deneyleri yaptı.','Viking 2 landed in Utopia Planitia in 1976. The Viking twins ran the first experiments searching for life on Mars.'],
+   ['ub','Viking 2’nin enerjisi radyoaktif bir güç kaynağından geliyordu ama 1980’de sustu. Neden?','Viking 2 was powered by a radioactive power source, yet it fell silent in 1980. Why?']],
+  q:[['Pilleri arızalandı','Its batteries failed',1,'Doğru. Güç kaynağı çalışıyordu ama enerjiyi depolayan piller bozuldu ve görev sona erdi.','Correct. The power source still worked, but the batteries that stored energy failed and the mission ended.'],
+     ['Güneş panelleri tozlandı','Its solar panels got dusty',0,'Viking’lerin güneş paneli yoktu; radyoaktif güç kaynağıyla çalışıyorlardı.','The Vikings had no solar panels; they ran on radioactive power.'],
+     ['Yakıtı bitti','It ran out of fuel',0,'Yakıt sadece iniş içindi; asıl sorun pillerdi.','Fuel was only for landing; the real problem was the batteries.']],
+  done:[['ub','Peki Viking yaşam buldu mu? Önce onu konuşalım.','But did Viking find life? Let’s talk about that first.']]},
+ {ch:5,phL:PH_Q,kind:'choice',key:'v2_life',title:['Viking yaşam buldu mu?','Did Viking find life?'],
+  intro:[['ub','Viking, toprağa besin verip gaz çıkıp çıkmadığını ölçtü. Sonuç ne oldu?','Viking fed nutrients to the soil and checked whether gas came out. What was the result?']],
+  q:[['Kesin bir sonuç çıkmadı; hâlâ tartışılıyor','No clear answer; it is still debated',1,'Doğru. Bir deney ilginç sonuç verdi ama başka bir alet organik madde bulamadı. Çoğu bilim insanı sonucu toprağın kimyasına bağlıyor.','Correct. One experiment gave an intriguing result, but another instrument found no organic matter. Most scientists put it down to soil chemistry.'],
+     ['Mars’ta bakteri buldu','It found bacteria on Mars',0,'Böyle kesin bir sonuç çıkmadı.','There was no such clear result.'],
+     ['Hiç deney yapamadı','It could not run any experiments',0,'Deneyleri yaptı; sonuçlar tartışmalı kaldı.','It ran them; the results stayed controversial.']],
+  done:[['ub','Şimdi pillere dönelim. İniş aracımızda yedek pil hücreleri var.','Back to the batteries. Our lander has spare battery cells.']]},
+ {ch:5,phL:PH('Pil','Battery'),kind:'salvage',key:'v2_cell',title:['Yedek pil hücrelerini sök','Remove the spare battery cells'],
+  intro:[['ub','Pil kutusunun kapağı yıldız başlı vidalarla tutturulmuş.','The battery cover is held by cross-head screws.']],tool:'tornavida',bolts:3,give:{hucre:1},done:[['ub','Pil hücreleri envantere eklendi.','Battery cells added.']]},
+ c2Coll(5,'v2_col','ambalaj',PK),
+ c2Melt(5,'v2_melt'),
+ {ch:5,phL:PH('Pil','Battery'),kind:'design',key:'v2_des',title:['Pil kutusunu tasarla','Design the battery box'],intro:[['ub','Mars geceleri çok soğuk; pillerin ısısını koruyacak bir kutu tasarla.','Martian nights are very cold; design a box that keeps the batteries warm.']],
+  des:{a:{t:['Duvar','Wall'],o:[['İçi hava boşluklu (petek)','Honeycomb with air pockets',1,'',''],['İnce tek kat','Thin single layer',0,'Isı kolayca kaçar.','Heat escapes easily.'],['Metal levha','Metal sheet',0,'Metal ısıyı çok iyi iletir; soğuk içeri girer.','Metal conducts heat very well; the cold gets in.']]},
+   b:{t:['Dış yüzey','Outer surface'],o:[['Parlak folyo kaplı','Shiny foil-covered',1,'',''],['Mat siyah','Matte black',0,'Gece ısıyı daha hızlı yayar.','It radiates heat away faster at night.']]}},done:[['ub','Tasarım onaylandı.','Design approved.']]},
+ c2Print(5,PH('Pil','Battery'),'v2_print','filament',6,5*3600,{kutu:1},['Pil kutusu basılıyor','Printing the battery box']),
+ c2Fix(5,PH('Viking 2','Viking 2'),'v2_fix',HV2,{kutu:1,hucre:1},['🔋 Pilleri değiştir','🔋 Replace the batteries'],
+  [['hero','Enerjim yeniden depolanıyor! Gerçekte 1980’de pillerim bozuldu ve sustum. Teşekkürler %n!','I can store energy again! In reality my batteries failed in 1980 and I fell silent. Thank you %n!'],
+   ['gk','Bölüm 6 tamam! 🏅 Sırada yanlış bir komutla susan ikizi Viking 1 var.','Chapter 6 complete! 🏅 Next: its twin Viking 1, silenced by a wrong command.']]),
+ /* 7 · VIKING 1 */
+ {ch:6,phL:PH_Q,kind:'choice',key:'v1_why',title:['Yanlış komut','The wrong command'],
+  intro:[['gk','Viking 1, Mars’a başarıyla inen ilk NASA aracı. 1976’dan 1982’ye kadar 6 yıldan fazla çalıştı.','Viking 1 was NASA’s first successful Mars lander. It worked for more than 6 years, from 1976 to 1982.'],
+   ['ub','1982’de pil ayarlarını güncelleyen bir komut gönderildi. Komut yanlışlıkla antenin yönünü tutan bilgiyi sildi. Sonuç ne oldu?','In 1982 a command was sent to update battery settings. By mistake it overwrote the data that pointed the antenna. What happened?']],
+  q:[['Anten Dünya’yı bulamadı, bağlantı koptu','The antenna lost Earth and contact ended',1,'Doğru. Viking 1 o günden beri sessiz. Tek satırlık bir hata koca bir görevi bitirdi.','Correct. Viking 1 has been silent ever since. One faulty update ended a whole mission.'],
+     ['Araç patladı','The lander exploded',0,'Hayır, sadece Dünya ile bağlantı koptu.','No, it simply lost contact with Earth.'],
+     ['Hiçbir şey olmadı','Nothing happened',0,'Ne yazık ki bağlantı tamamen koptu.','Sadly contact was lost completely.']],
+  done:[['ub','Bu sefer güncellemeyi güvenli sırayla yazalım.','This time let’s write the update in a safe order.']]},
+ {ch:6,phL:PH('Güvenli komut','Safe command'),kind:'order',key:'v1_code',title:['Güvenli güncellemeyi yaz','Write a safe update'],
+  intro:[['ub','Satırları doğru sıraya diz: önce yedekle, sonra değiştir, sonra kontrol et, sorun varsa geri al.','Put the lines in order: back up first, then change, then check, and undo if something is wrong.']],
+  lines:[['YEDEKLE anten_yonu','; şimdiki ayarı sakla','; save the current setting'],['GUNCELLE pil_ayari','; asıl değişiklik','; the actual change'],['KONTROL anten_yonu','; anten bilgisi duruyor mu?','; is the antenna data intact?'],['GERI_YUKLE hata_varsa','; sorun varsa yedeği geri koy','; restore the backup if needed']],
+  order:[0,1,2,3],why:[['Değişiklikten önce mutlaka yedek al. Viking 1’de eksik olan buydu.','Always back up before changing anything. That is what Viking 1 lacked.'],['Yedekten sonra asıl değişikliği yap.','Make the real change after the backup.'],['Değişiklikten sonra kontrol et; anten bilgisi silinmiş mi?','Check after the change: was the antenna data wiped?'],['Geri yükleme en sonda, sadece kontrol bir sorun bulursa.','Restore comes last, only if the check finds a problem.']],
+  done:[['ub','Güvenli güncelleme hazır. ✔','Safe update ready. ✔']]},
+ c2Coll(6,'v1_col','regolit',RM),
+ c2Mix(6,'v1_mix',1),
+ {ch:6,phL:PH('Anten yuvası','Antenna mount'),kind:'design',key:'v1_des',title:['Anten yuvasını tasarla','Design the antenna mount'],intro:[['ub','Yeni yuvayı tasarla.','Design the new mount.']],
+  des:{a:{t:['Yönlendirme','Pointing'],o:[['Motorlu, hesaplanan yöne döner','Motorised, turns to the computed direction',1,'',''],['Elle sabitlenmiş','Fixed by hand',0,'Dünya gökyüzünde hareket eder; sabit anten onu kaçırır.','Earth moves across the sky; a fixed antenna would lose it.']]},
+   b:{t:['Yedek','Backup'],o:[['İkinci, küçük yedek anten','A second, small backup antenna',1,'',''],['Yedek yok','No backup',0,'Biri susarsa hiç bağlantı kalmaz.','If one fails there is no link at all.']]}},done:[['ub','Tasarım onaylandı.','Design approved.']]},
+ c2Print(6,PH('Anten yuvası','Antenna mount'),'v1_print','kompozit',6,7*3600,{yuva:1},['Anten yuvası basılıyor','Printing the antenna mount']),
+ c2Fix(6,PH('Viking 1','Viking 1'),'v1_fix',HV1,{yuva:1},['📡 Anteni yeniden kur','📡 Rebuild the antenna'],[['ub','Yuva yerinde. Şimdi anteni Dünya’ya çevir.','The mount is in place. Now point the antenna at Earth.']]),
+ {ch:6,phL:PH('Viking 1','Viking 1'),kind:'dial',key:'v1_aim',hero:HV1,title:['Anteni Dünya’ya çevir','Point the antenna at Earth'],
+  intro:[['ub','Bu sefer Dünya güneybatıda, ufkun epey üstünde. Sinyal çubuklarını doldur.','This time Earth is in the south-west, well above the horizon. Fill the signal bars.']],
+  dials:[{n:['Yön','Direction'],v0:96,st:8,lo:216,hi:228,min:0,max:352,u:'°'},{n:['Yükseklik','Elevation'],v0:10,st:4,lo:34,hi:42,min:0,max:90,u:'°'}],
+  done:[['hero','Dünya! 40 yılı aşkın sessizlikten sonra… Gerçekte 1982’den beri susuyorum. Teşekkürler %n!','Earth! After more than 40 years of silence… In reality I have been silent since 1982. Thank you %n!'],
+   ['gk','Bölüm 7 tamam! 🏅 Son bölüm: Mars’taki ilk gezgin Sojourner.','Chapter 7 complete! 🏅 Final chapter: Sojourner, the first rover on Mars.']]},
+ /* 8 · SOJOURNER */
+ {ch:7,phL:PH_Q,kind:'choice',key:'so_why',title:['Sojourner kimle konuşuyordu?','Who did Sojourner talk to?'],
+  intro:[['gk','Sojourner 1997’de Mars Pathfinder iniş aracıyla geldi. Sadece 10,6 kg’dı ve başka bir gezegende tekerlek döndüren ilk gezgin oldu.','Sojourner arrived in 1997 with the Mars Pathfinder lander. It weighed just 10.6 kg and was the first rover to drive on another planet.'],
+   ['ub','Sojourner Dünya ile doğrudan konuşamıyordu. Mesajlarını kim iletiyordu?','Sojourner could not talk to Earth directly. Who passed on its messages?']],
+  q:[['Pathfinder iniş aracı','The Pathfinder lander',1,'Doğru. Sojourner kısa menzilli telsizle iniş aracına konuşur, iniş aracı da Dünya’ya iletirdi. Eylül 1997’de iniş aracı susunca Sojourner’ın sesi de kesildi.','Correct. Sojourner radioed the lander, which relayed to Earth. When the lander fell silent in September 1997, so did Sojourner.'],
+     ['Ingenuity','Ingenuity',0,'Ingenuity 2021’de geldi; Sojourner’dan 24 yıl sonra.','Ingenuity arrived in 2021, 24 years after Sojourner.'],
+     ['Bir uydu','A satellite',0,'Sojourner’ın küçük telsizi bir uyduya ulaşacak kadar güçlü değildi.','Sojourner’s small radio was not strong enough to reach a satellite.']],
+  done:[['ub','Ona yeni bir röle istasyonu kuralım. Telsiz modülünü iniş aracımızdan alacağız.','Let’s build it a new relay station, using the radio module from our lander.']]},
+ {ch:7,phL:PH('Röle','Relay'),kind:'salvage',key:'so_radio',title:['Telsiz modülünü sök','Remove the radio module'],
+  intro:[['ub','Telsiz modülü yıldız başlı vidalarla tutturulmuş.','The radio module is held by cross-head screws.']],tool:'tornavida',bolts:3,give:{telsiz:1},done:[['ub','Telsiz modülü envantere eklendi.','Radio module added.']]},
+ c2Coll(7,'so_col','ambalaj',PK),
+ c2Melt(7,'so_melt'),
+ {ch:7,phL:PH('Röle','Relay'),kind:'design',key:'so_des',title:['Röle istasyonunu tasarla','Design the relay station'],intro:[['ub','İstasyonu tasarla.','Design the station.']],
+  des:{a:{t:['Yer','Location'],o:[['Yüksek bir kayanın üstü','On top of a tall rock',1,'',''],['Bir çukurun dibi','At the bottom of a pit',0,'Telsiz dalgaları engellerden geçmekte zorlanır.','Radio waves struggle to get past obstacles.'],['Sojourner’ın içi','Inside Sojourner',0,'Sojourner çok küçük; istasyon sığmaz.','Sojourner is far too small for it.']]},
+   b:{t:['Enerji','Power'],o:[['Küçük güneş paneli','A small solar panel',1,'',''],['Şarjsız pil','A non-rechargeable battery',0,'Birkaç günde biter.','It would run out in a few days.']]}},done:[['ub','Tasarım onaylandı.','Design approved.']]},
+ c2Print(7,PH('Röle','Relay'),'so_print','filament',6,6*3600,{role:1},['Röle istasyonu basılıyor','Printing the relay station']),
+ c2Fix(7,PH('Sojourner','Sojourner'),'so_fix',HS,{role:1,telsiz:1},['📻 Röleyi kur','📻 Set up the relay'],[['ub','Röle kuruldu. Şimdi Sojourner’ın frekansını bul.','Relay set up. Now find Sojourner’s frequency.']]),
+ {ch:7,phL:PH('Sojourner','Sojourner'),kind:'dial',key:'so_tune',hero:HS,meter:'📻',okTxt:['Sojourner’ı çağır ➜','Call Sojourner ➜'],title:['Frekansı ayarla','Tune the frequency'],
+  intro:[['ub','Parazit azalana kadar frekansı çevir. Çubuklar dolunca Sojourner’ı duyacağız.','Turn the frequency until the static fades. When the bars are full we will hear Sojourner.']],
+  dials:[{n:['Frekans','Frequency'],v0:400,st:5,lo:455,hi:465,min:400,max:520,u:' MHz'}],
+  done:[['hero','Merhaba! Merhaba! Mars’ta ilk dönen tekerlekler benimdi. Gerçekte 1997’de iniş aracım susunca ben de sustum. Teşekkürler %n!','Hello! Hello! Mine were the first wheels to turn on Mars. In reality I fell silent in 1997 when my lander did. Thank you %n!'],
+   ['gk','Kâşif Üssü’nün bütün görevleri tamam! 🏅 Mars’ın unutulmuş kahramanlarını tek tek uyandırdın.','Every Explorer Base mission is complete! 🏅 You woke Mars’s forgotten heroes one by one.']]}
+ ]})();
+
 /* ---- adımlar ---- */
 const KS_STEPS=[
  {ph:0,kind:'salvage',key:'legs',title:['İniş bacaklarındaki dikmeleri sök','Remove the landing-leg struts'],
@@ -3548,7 +3934,7 @@ const KS_STEPS=[
   intro:[['ub','Baskı yaklaşık 7 saat sürecek; gerçek yazıcılarda da böyle parçalar saatler alır. Bitince haber vereceğim, bu arada keşfe devam edebilirsin.','The print will take about 7 hours; real printers take hours for parts like this too. I will tell you when it is done; keep exploring meanwhile.']],
   timer:{dur:7*3600,label:['Katman katman basılıyor','Printing layer by layer']},
   use:{filament:8},give:{parca:1},done:[['ub','Parça basıldı! 🧩 Şimdi sahibine götürelim.','Part printed! 🧩 Now let’s take it to its owner.']]},
- {ph:4,kind:'repair',key:'repair',title:[HERO.acc[0]+' onar',(SHIP_MOON?'Repair ':'Repair ')+HERO.acc[1]],
+ {ph:4,kind:'repair',key:'repair',hero:HERO,use:{parca:1},act:[SHIP_MOON?'🔧 Çamurluğu tak':'🔧 Kanadı tak',SHIP_MOON?'🔧 Fit the fender':'🔧 Fit the blade'],title:[HERO.acc[0]+' onar',(SHIP_MOON?'Repair ':'Repair ')+HERO.acc[1]],
   intro:[['gk','Parçayı '+HERO.dat[0]+' götür. Yanına gelince “🔧 Tak” düğmesine bas.','Take the part to '+HERO.dat[1]+'. When you are next to it, press “🔧 Fit”.']],
   done:SHIP_MOON?[
    ['hero','Çamurluğum! Apollo 17’de astronotlar dört harita sayfasını bantlayıp geçici bir çamurluk yapmıştı. Seninki çok daha şık, teşekkürler %n!','My fender! On Apollo 17 the astronauts taped four map sheets together as a temporary fender. Yours is much nicer, thank you %n!'],
@@ -3556,7 +3942,14 @@ const KS_STEPS=[
    ['hero','…Kanadım! Gerçekte artık uçamıyorum ve Jezero’da duruyorum; ama burada yeniden pervanemi döndürebilirim. Teşekkürler %n! 🚁','…My blade! In reality I can no longer fly and I rest in Jezero; but here I can spin my rotor again. Thank you %n! 🚁'],
    ['gk','Harika iş! Kâşif Üssü’nün ilk görevi tamam. 🏅','Great work! The Explorer Base’s first mission is complete. 🏅']]}
 ];
-const KS_PH=[['Söküm','Salvage'],['Yazıcıyı kur','Build the printer'],['Filament','Filament'],['Tasarla ve bas','Design and print'],['Kahramanı uyandır','Wake the hero']];
+KS_STEPS.forEach(s=>{if(s.ch==null)s.ch=0});KS_STEPS.push(...KS_MORE,...KS_MORE2);
+KS_STEPS.forEach(s=>{if(!s.title&&s.hero)s.title=[s.hero.acc[0]+' onar','Repair '+s.hero.acc[1]]});
+const KS_PH=[['Söküm','Salvage'],['Yazıcıyı kur','Build the printer'],['Filament','Filament'],['Tasarla ve bas','Design and print'],['Kahramanı uyandır','Wake the hero'],
+ ['Sorunu bul','Find the problem'],SHIP_MOON?['Kablo kanalı','Cable cover']:['Fırça','Brush'],SHIP_MOON?['ALSEP’i uyandır','Wake ALSEP']:['InSight’ı uyandır','Wake InSight'],
+ ['Sorunu bul','Find the problem'],['Regolit','Regolith'],SHIP_MOON?['Kamera','Camera']:['Çekiş plakası','Traction plate'],SHIP_MOON?['Surveyor 3’ü uyandır','Wake Surveyor 3']:['Spirit’i uyandır','Wake Spirit'],
+ ['Sorunu bul','Find the problem'],SHIP_MOON?['Temizlik seti','Cleaning kit']:['Anten','Antenna'],SHIP_MOON?['Retroreflektörü uyandır','Wake the Retroreflector']:['Opportunity’yi uyandır','Wake Opportunity']];
+const stHero=s=>(s&&s.hero)||HERO;
+if(KS.done&&KS.step<KS_STEPS.length)KS.done=false;
 const TOOLS={tornavida:['🪛','Tornavida','Screwdriver'],anahtar:['🔧','İngiliz anahtarı','Wrench'],pense:['🗜️','Pense','Pliers']};
 
 /* ---- görünüm ---- */
@@ -3565,6 +3958,7 @@ const TOOLS={tornavida:['🪛','Tornavida','Screwdriver'],anahtar:['🔧','İngi
 #kesifBtn b{color:#7CFFB0}
 body.mob-hud-on #kesifBtn{font-size:13px;padding:7px 13px}
 @media (orientation:portrait) and (max-width:600px){body.mob-hud-on #kesifBtn{bottom:244px}}
+#kesifAct.up{top:auto;right:auto;left:50%;transform:translateX(-50%);z-index:60;white-space:nowrap;max-width:94vw;overflow:hidden;text-overflow:ellipsis}
 #ksAsk{position:fixed;inset:0;z-index:9100;display:none;align-items:center;justify-content:center;background:rgba(4,6,14,.62);padding:16px}
 #ksAsk.on{display:flex}
 #ksAsk .bx{max-width:340px;width:100%;background:linear-gradient(180deg,#2a1f10,#14110d);border:1px solid rgba(255,209,102,.45);border-radius:22px;padding:22px 20px 16px;text-align:center;color:#f4efe6;font:15px/1.45 system-ui,"Segoe UI",sans-serif;box-shadow:0 18px 50px rgba(0,0,0,.6)}
@@ -3645,16 +4039,17 @@ function ksAdd(g){for(const k in g)KS.inv[k]=(KS.inv[k]||0)+g[k]}
 function ksUse(g){for(const k in g)KS.inv[k]=Math.max(0,(KS.inv[k]||0)-g[k])}
 function ksNext(){const s=ksCur();if(s&&s.use&&!s.timer)ksUse(s.use);if(s&&s.give&&s.kind!=='salvage')ksAdd(s.give);KS.step++;KS.sub={};KS.timer=null;ksUI={};ksSave();
  if(KS.step>=KS_STEPS.length){KS.done=true;ksSave()}
- if(KS_STEPS[KS.step]&&KS_STEPS[KS.step].kind==='collect'){if(KS.packStart<0)KS.packStart=ksDay();ksSave();ksSpawnPacks()}
+ if(KS_STEPS[KS.step]&&KS_STEPS[KS.step].kind==='collect'){KS.coll=[];KS.packStart=ksDay();ksSave();ksPackShown=ksPackAvail();ksSpawnPacks()}
  kRender()}
 function ksTimerLeft(){if(!KS.timer)return 0;return Math.max(0,KS.timer.start+KS.timer.dur*1000-Date.now())/1000}
 const fmt=s=>{s=Math.ceil(s);const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return h?h+' sa '+String(m).padStart(2,'0')+' dk':m+':'+String(x).padStart(2,'0')};
 const ksIsEva=s=>s&&(s.kind==='salvage'||(s.kind==='choice'&&s.then));
 const ksEvaLeft=()=>KS.eva.day===ksDay()?Math.max(0,KS_EVA_PER_DAY-KS.eva.n):KS_EVA_PER_DAY;
 function ksEvaUse(){if(KS.sub.eva)return;if(KS.eva.day!==ksDay())KS.eva={day:ksDay(),n:0};KS.eva.n++;KS.sub.eva=1;ksSave()}
-const ksPackAvail=()=>KS.packStart<0?0:Math.min(6,KS_PACK_PER_DAY*(ksDay()-KS.packStart+1));
+const ksNeed=()=>{const s=ksCur();return s&&s.kind==='collect'?s.need:6};
+const ksPackAvail=()=>KS.packStart<0?0:Math.min(ksNeed(),KS_PACK_PER_DAY*(ksDay()-KS.packStart+1));
 function ksUntilTomorrow(){const d=KS_DAY-((Date.now()-new Date().getTimezoneOffset()*60000)%KS_DAY);return d/1000}
-function ksDlg(lines){return lines.map(l=>{const who=l[0];const sp=who==='hero'?[HERO.em,HERO.n[0],HERO.n[1]]:SP[who];
+function ksDlg(lines,hero){const Hh=hero||stHero(ksCur());return lines.map(l=>{const who=l[0];const sp=who==='hero'?[Hh.em,Hh.n[0],Hh.n[1]]:SP[who];
   return `<div class="dlg"><div class="av">${sp[0]}</div><div><b>${ksL(sp[1],sp[2])}</b>${ksTxt([l[1],l[2]])}</div></div>`}).join('')}
 let ksLastStep=-1;
 function kRender(){
@@ -3662,19 +4057,23 @@ function kRender(){
  const _sc=kP.scrollTop;
  const s=ksCur();const done=KS.step>=KS_STEPS.length;
  let side='';let lastPh=-1;
- KS_STEPS.forEach((st,i)=>{if(st.ph!==lastPh){lastPh=st.ph;side+=`<div class="ph">${ksL(...KS_PH[st.ph])}</div>`}
+ const chN=done?KS_CH.length-1:s.ch,chSteps=KS_STEPS.map((st,i)=>[st,i]).filter(x=>x[0].ch===chN);
+ side+=`<div class="ph" style="color:#ffd166">${ksL('Bölüm','Chapter')} ${chN+1} / ${KS_CH.length}</div><div class="st" style="padding-left:0;color:#fff;font-weight:700">${ksL(...KS_CH[chN])}</div>`;
+ chSteps.forEach(([st,i])=>{const pk=st.phL?st.phL[0]:st.ph;if(pk!==lastPh){lastPh=pk;side+=`<div class="ph">${ksL(...(st.phL||KS_PH[st.ph]))}</div>`}
   side+=`<div class="st ${i<KS.step?'ok':i===KS.step?'cur':''}">${ksL(st.title[0],st.title[1])}</div>`});
+ if(chN+1<KS_CH.length)side+=`<div class="ph" style="opacity:.6">🔒 ${ksL('Sonraki','Next')}: ${ksL(...KS_CH[chN+1])}</div>`;
+ const chI=chSteps.findIndex(x=>x[1]===KS.step);
  const inv=Object.keys(KS.inv).filter(k=>KS.inv[k]>0).map(k=>{const it=KS_ITEMS[k];return `<span class="it">${it[0]} ${ksL(it[1],it[2])} × ${KS.inv[k]}</span>`}).join('')||`<span class="it">${ksL('Envanter boş','Inventory empty')}</span>`;
  let main='';
- if(done){main=ksDlg(KS_STEPS[KS_STEPS.length-1].done)+`<div class="card2"><h3>🏅 ${ksL('İlk görev tamam!','First mission complete!')}</h3><p class="stat">${ksL('Sırada güneş panelleri, anten ve diğer kahramanların tamiri var. Yakında!','Next up: solar panels, the antenna and repairing the other heroes. Coming soon!')}</p>
+ if(done){const last=KS_STEPS[KS_STEPS.length-1];main=ksDlg(last.done,stHero(last))+`<div class="card2"><h3>🏅 ${ksL('Bütün bölümler tamam!','All chapters complete!')}</h3><p class="stat">${ksL('Yeni görevler ve iki kişilik üs kurma yakında geliyor.','New missions and two-player base building are coming soon.')}</p>
   <button class="go" data-k="reset">${ksL('Baştan başla','Start over')}</button></div>`}
  else{
   const intro=ksDlg(s.intro);
   main=intro+`<div class="card2"><h3>${ksL(s.title[0],s.title[1])}</h3>${ksStepBody(s)}</div>`;
  }
  const reg=(typeof REG!=='undefined'&&REG.name)?(' · '+(REG.name[LANG]||REG.name.tr)):'';
- kP.innerHTML=`<div class="kw"><div class="kh"><h2>🛠️ ${ksL('Kâşif Üssü','Explorer Base')}<small>${SHIP_MOON?ksL('Ay','Moon'):'Mars'}${reg}</small></h2><button class="x" data-k="notif" title="${ksL('Bildirimler','Notifications')}">${ksNotifOn()?'🔔':'🔕'}</button><button class="x" data-k="close">✕ ${ksL('Kapat','Close')}</button></div>${ksUI.nfb?`<div class="fb" style="grid-column:1/-1">${ksUI.nfb}</div>`:''}
-  <div class="pg">${ksL('Adım','Step')} ${Math.min(KS.step+1,KS_STEPS.length)} / ${KS_STEPS.length} · ${done?'🏅':ksL(...KS_PH[s.ph])}<i><b style="width:${KS.step/KS_STEPS.length*100}%"></b></i></div>
+ kP.innerHTML=`<div class="kw"><div class="kh"><h2>🛠️ ${ksL('Kâşif Üssü','Explorer Base')}<small>${SHIP_MOON?ksL('Ay','Moon'):'Mars'}${reg} · ${ksL('Bölüm','Chapter')} ${chN+1}: ${ksL(...KS_CH[chN])}</small></h2><button class="x" data-k="notif" title="${ksL('Bildirimler','Notifications')}">${ksNotifOn()?'🔔':'🔕'}</button><button class="x" data-k="close">✕ ${ksL('Kapat','Close')}</button></div>${ksUI.nfb?`<div class="fb" style="grid-column:1/-1">${ksUI.nfb}</div>`:''}
+  <div class="pg">${ksL('Bölüm','Chapter')} ${chN+1}/${KS_CH.length} · ${done?'🏅':ksL('Adım','Step')+' '+(chI+1)+' / '+chSteps.length+' · '+ksL(...(s.phL||KS_PH[s.ph]))}<i><b style="width:${done?100:Math.max(0,chI)/chSteps.length*100}%"></b></i></div>
   <div class="side">${side}</div><div class="main">${main}</div><div class="inv">${inv}</div></div>`;
  kP.scrollTop=(ksLastStep===KS.step)?_sc:0;ksLastStep=KS.step;
 }
@@ -3682,7 +4081,7 @@ function ksStepBody(s){
  const tl=ksTimerLeft();
  if(KS.timer){const tot=KS.timer.dur,p=Math.min(1,1-tl/tot);
   return `<p>⏳ ${ksL(KS.timer.label[0],KS.timer.label[1])}</p><div class="bar"><i style="width:${(p*100).toFixed(1)}%"></i></div><p class="stat">${tl>0?ksL('Kalan','Left')+': '+fmt(tl)+' · '+ksL('Paneli kapatabilirsin, süre işlemeye devam eder.','You can close the panel; the timer keeps running.'):''}</p>${tl<=0?`<button class="go" data-k="tdone">✔ ${ksL('Bitti, devam','Done, continue')}</button>`:''}`}
- if(KS.sub.ok&&s.done)return ksDlg(s.done)+`<button class="go" data-k="next">${ksL('Devam ➜','Continue ➜')}</button>`;
+ if(KS.sub.ok)return ksDlg(s.done||[['ub','Tamam, bu iş bitti. ✔','Done. ✔']])+`<button class="go" data-k="next">${ksL('Devam ➜','Continue ➜')}</button>`;
  if(ksIsEva(s)&&!KS.sub.eva&&ksEvaLeft()<=0)return `<div class="fb">🌙 ${ksL('Bugünkü dış görev (EVA) hakkını kullandın. Giysinin oksijen tankları dolarken dinlen.','You have used today’s spacewalk (EVA). Rest while your suit’s oxygen tanks refill.')}</div><p class="stat">⏳ ${ksL('Yeni EVA','Next EVA')}: ${fmt(ksUntilTomorrow())}</p><p class="stat">${ksL('Gerçekte bir uzay yürüyüşü genelde 6–8 saat sürer; astronotlar arka arkaya her gün dışarı çıkmaz.','A real spacewalk usually lasts 6–8 hours; astronauts do not go outside every single day.')}</p><button class="go" data-k="close">${ksL('Tamam','OK')}</button>`;
  switch(s.kind){
   case 'salvage':return ksSalvage(s,s);
@@ -3696,11 +4095,15 @@ function ksStepBody(s){
   case 'code':return ksCode();
   case 'level':return ksLevel();
   case 'collect':{const n=KS.coll.filter(Boolean).length,av=ksPackAvail();
-   return `<p>🛍️ ${ksL('Toplanan','Collected')}: <b>${n} / ${s.need}</b> · ${ksL('Bulunan','Located')}: ${av}</p><div class="bar"><i style="width:${n/s.need*100}%"></i></div>${(n>=av&&n<s.need)?`<p class="stat">🌙 ${ksL('Bugün bulunanların hepsini topladın. Yeni ambalajlar','You collected all located packages. New ones in')}: ${fmt(ksUntilTomorrow())}</p>`:''}
+   const ic=KS_ITEMS[s.item||'ambalaj'][0];
+   return `<p>${ic} ${ksL('Toplanan','Collected')}: <b>${n} / ${s.need}</b> · ${ksL('Bulunan','Located')}: ${av}</p><div class="bar"><i style="width:${n/s.need*100}%"></i></div>${(n>=av&&n<s.need)?`<p class="stat">🌙 ${ksL('Bugün bulunanların hepsini topladın. Yenileri','You collected everything located today. More in')}: ${fmt(ksUntilTomorrow())}</p>`:''}
     ${n>=s.need?`<button class="go" data-k="cdone">${ksL('Hepsi toplandı ➜','All collected ➜')}</button>`:`<button class="go" data-k="close">${ksL('Dışarı çık ve topla','Go outside and collect')}</button>`}`}
   case 'design':return ksDesign();
-  case 'print':return `<p class="stat">🧶 ${ksL('Gereken filament','Filament needed')}: 8 m · ${ksL('Elindeki','You have')}: ${KS.inv.filament||0} m</p><button class="go" data-k="print" ${(KS.inv.filament||0)<8?'disabled':''}>🖨️ ${ksL('Baskıyı başlat','Start printing')}</button>`;
-  case 'repair':return `<p>${HERO.em} <b>${HN()}</b> · ${ksL('Parça','Part')}: ${HP()}</p><p class="stat">${ksL('İpucu: Sağ üstteki Kâşif defterinde “'+HN()+'” adına dokunursan oraya ışınlanırsın.','Tip: tap “'+HN()+'” in the explorer log (top right) to teleport there.')}</p><button class="go" data-k="close">${ksL('Yola çık','Set off')}</button>`;
+  case 'print':{const mt=s.mat||'filament',need=(s.use&&s.use[mt])||8,have=KS.inv[mt]||0,it=KS_ITEMS[mt];
+   return `<p class="stat">${it[0]} ${ksL('Gereken','Needed')}: ${need} m · ${ksL('Elindeki','You have')}: ${have} m</p><button class="go" data-k="print" ${have<need?'disabled':''}>🖨️ ${ksL('Baskıyı başlat','Start printing')}</button>${have<need?`<button class="x" style="margin-top:8px" data-k="scrap">♻️ ${ksL('Hurda plastikten 2 m çek (1 saat)','Make 2 m from scrap plastic (1 hour)')}</button>`:''}`}
+  case 'repair':{const Hh=stHero(s),hn=ksL(...Hh.n);return `<p>${Hh.em} <b>${hn}</b> · ${ksL('Parça','Part')}: ${ksL(...Hh.part)}</p><p class="stat">${ksL('İpucu: Sağ üstteki Kâşif defterinde “'+hn+'” adına dokunursan oraya ışınlanırsın.','Tip: tap “'+hn+'” in the explorer log (top right) to teleport there.')}</p><button class="go" data-k="close">${ksL('Yola çık','Set off')}</button>`}
+  case 'dial':return ksDial(s);
+  case 'order':return ksOrder(s);
  }
  return ''}
 function ksSalvage(s,d){
@@ -3741,10 +4144,25 @@ const DES=SHIP_MOON?{
  a:{t:['Kanat uzunluğu','Blade length'],o:[['30 cm','30 cm',0,'Çok kısa: Mars’ın ince havasında yeterince itme üretmez.','Too short: not enough lift in Mars’s thin air.'],['60 cm','60 cm',1,'',''],['120 cm','120 cm',0,'Pervane 1,2 m çapında; tek kanat bu kadar uzun olamaz, diğer pervaneye çarpar.','The rotor is 1.2 m across; one blade cannot be this long, it would hit the other rotor.']]},
  b:{t:['Profil','Profile'],o:[['Düz levha','Flat plate',0,'Havayı iter ama verimsizdir; Mars’ta bu yetmez.','It pushes air but is inefficient; not enough on Mars.'],['Kanat profili (kavisli)','Airfoil (curved)',1,'',''],['Kalın blok','Thick block',0,'Çok ağır; Ingenuity sadece 1,8 kg.','Far too heavy; Ingenuity weighs only 1.8 kg.']]},
  c:{t:['Doluluk','Infill'],o:[['%15','15%',0,'Çok hafif ama dönerken eğilip kırılır.','Very light but it would bend and break while spinning.'],['%50','50%',1,'',''],['%100','100%',0,'Sağlam ama ağır ve baskı çok uzun sürer.','Strong but heavy and slow to print.']]}};
-function ksDesign(){const d=KS.sub.d||(KS.sub.d={});let h='';
- for(const k of ['a','b','c']){const g=DES[k];h+=`<p class="stat" style="margin:8px 0 4px"><b>${ksL(g.t[0],g.t[1])}</b></p><div class="row">${g.o.map((o,i)=>`<button class="opt ${d[k]===i?'sel':''}" data-k="dz" data-g="${k}" data-i="${i}">${ksL(o[0],o[1])}</button>`).join('')}</div>`}
- const all=['a','b','c'].every(k=>d[k]!=null);
- if(all&&ksUI.dcheck){const bad=['a','b','c'].map(k=>DES[k].o[d[k]]).filter(o=>!o[2]);
+function ksDial(s){if(!KS.sub.v)KS.sub.v=s.dials.map(d=>d.v0);const v=KS.sub.v;
+ const ok=s.dials.map((d,i)=>v[i]>=d.lo&&v[i]<=d.hi),all=ok.every(Boolean);
+ const err=s.dials.reduce((a,d,i)=>a+Math.min(1,Math.abs(v[i]-(d.lo+d.hi)/2)/((d.max-d.min)/4)),0)/s.dials.length;
+ const bars=all?5:Math.max(0,Math.min(4,Math.round((1-err)*5)));
+ return `<p style="font:800 22px ui-monospace,monospace;letter-spacing:3px;color:${all?'#7CFFB0':'#ffd166'}">${s.meter||'📶'} ${'▮'.repeat(bars)}${'▯'.repeat(5-bars)}</p>
+  <div class="corner">${s.dials.map((d,i)=>`<div class="cn"><div>${ksL(...d.n)}</div><div class="v" style="color:${ok[i]?'#7CFFB0':'#ffd166'}">${v[i]}${d.u}</div><button data-k="dv" data-i="${i}" data-d="-1">−</button><button data-k="dv" data-i="${i}" data-d="1">+</button></div>`).join('')}</div>
+  ${all?`<div class="fb">✅ ${s.meter==='📐'?ksL('Tam düz!','Perfectly level!'):ksL('Sinyal tam!','Full signal!')}</div><button class="go" data-k="ok">${s.okTxt?ksL(...s.okTxt):ksL('Mesaj gönder ➜','Send a message ➜')}</button>`:`<p class="stat">${ksL('Çubuklar arttıkça doğru ayara yaklaşıyorsun.','More bars means you are getting closer.')}</p>`}`}
+function ksOrder(s){const seq=KS.sub.seq||[];const order=ksUI.order||(ksUI.order=s.lines.map((_,i)=>i).sort((a,b)=>((a*7+3)%5)-((b*7+3)%5)));
+ let res=null;if(seq.length===s.lines.length){const p=seq.findIndex((x,i)=>x!==s.order[i]);res=p<0?true:ksL(...s.why[s.order[p]])}
+ let h=`<div class="prog code">${seq.map(c=>s.lines[c][0]+' <span style="opacity:.6">'+ksL(s.lines[c][1],s.lines[c][2])+'</span>').join('<br>')||'<span style="opacity:.5">'+ksL('— boş —','— empty —')+'</span>'}</div>
+  <div class="opts code">${order.filter(c=>!seq.includes(c)).map(c=>`<button class="opt" data-k="ol" data-c="${c}">${s.lines[c][0]} <span style="opacity:.65">${ksL(s.lines[c][1],s.lines[c][2])}</span></button>`).join('')}</div>`;
+ if(seq.length)h+=`<button class="x" style="margin-top:8px" data-k="cclear">↺ ${ksL('Temizle','Clear')}</button>`;
+ if(res===true)h+=`<div class="fb">✅ ${ksL('Sıra doğru!','Correct order!')}</div><button class="go" data-k="ok">▶ ${ksL('Çalıştır','Run')}</button>`;
+ else if(typeof res==='string')h+=`<div class="fb">❌ ${res}</div>`;
+ return h}
+function ksDesign(){const d=KS.sub.d||(KS.sub.d={});let h='';const D=ksCur().des||DES,KK=Object.keys(D);
+ for(const k of KK){const g=D[k];h+=`<p class="stat" style="margin:8px 0 4px"><b>${ksL(g.t[0],g.t[1])}</b></p><div class="row">${g.o.map((o,i)=>`<button class="opt ${d[k]===i?'sel':''}" data-k="dz" data-g="${k}" data-i="${i}">${ksL(o[0],o[1])}</button>`).join('')}</div>`}
+ const all=KK.every(k=>d[k]!=null);
+ if(all&&ksUI.dcheck){const bad=KK.map(k=>D[k].o[d[k]]).filter(o=>!o[2]);
   if(bad.length)h+=`<div class="fb">❌ ${bad.map(o=>ksL(o[3],o[4])).join(' ')}</div>`;
   else h+=`<div class="fb">✅ ${ksL('Ön kontrol tamam. Şimdi ÜB-1 parçayı sanal olarak zorlayacak (yaklaşık 1 saat).','Quick check passed. Now BC-1 will stress-test the part virtually (about 1 hour).')}</div><button class="go" data-k="dsim">🧪 ${ksL('Dayanım testini başlat','Start the strength test')}</button>`}
  else if(all)h+=`<button class="go" data-k="dtest">🧪 ${ksL('Bilgisayarda test et','Test on the computer')}</button>`;
@@ -3756,7 +4174,7 @@ kP.addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(!b)retur
  if(k==='reset'){KS={v:1,step:0,inv:{},timer:null,coll:[],sub:{},done:false,eva:{day:-1,n:0},packStart:-1,notif:KS.notif};ksSave();kRender();return}
  if(k==='next'){ksNext();return}
  if(k==='ok'){KS.sub.ok=true;ksSave();kRender();return}
- if(k==='tdone'){if(ksTimerLeft()<=0){if(s.use)ksUse(s.use);KS.timer=null;KS.sub.ok=true;ksSave();kRender()}return}
+ if(k==='tdone'){if(ksTimerLeft()<=0){if(KS.timer.scrap){ksAdd({[KS.timer.scrap]:2});KS.timer=null;ksSave();kRender();return}if(s.use)ksUse(s.use);KS.timer=null;KS.sub.ok=true;ksSave();kRender()}return}
  if(k==='tool'){const d=(s.kind==='choice'&&s.then)?s.then:s;if(b.dataset.t===d.tool){ksUI.tool=d.tool;ksUI.toolBad=null;ksEvaUse()}else ksUI.toolBad=ksL('Bu alet uymuyor, başka birini dene.','That tool does not fit; try another.');kRender();return}
  if(k==='q'){if(ksIsEva(s))ksEvaUse();ksUI.pick=+b.dataset.i;kRender();return}
  if(k==='qok'){if(s.then){KS.sub.chosen=true;ksUI={};ksSave();kRender();return}
@@ -3767,13 +4185,16 @@ kP.addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(!b)retur
   if(p===q){KS.sub.w=Object.assign({},KS.sub.w,{[p]:q});ksUI.wsel=null;ksUI.wfb='✅ '+ksL('Bağlandı.','Connected.');ksSave()}
   else ksUI.wfb='❌ '+(q==='FAN'?ksL('FAN girişi soğutma fanı için; ısıtıcıyı buraya bağlarsan ısınmaz ve fan yanar.','The FAN port is for the cooling fan; the heater would not heat there and the fan would burn out.'):ksL('Bu giriş başka bir parça için. Etiketlere dikkat et.','That port is for another part. Check the labels.'));
   kRender();return}
+ if(k==='ol'){KS.sub.seq=(KS.sub.seq||[]).concat(+b.dataset.c);ksSave();kRender();return}
  if(k==='cl'){KS.sub.seq=(KS.sub.seq||[]).concat(+b.dataset.c);ksSave();kRender();return}
  if(k==='cclear'){KS.sub.seq=[];ksSave();kRender();return}
+ if(k==='dv'){const d=s.dials[+b.dataset.i],v=KS.sub.v;v[+b.dataset.i]=Math.max(d.min,Math.min(d.max,v[+b.dataset.i]+(+b.dataset.d)*d.st));ksSave();kRender();return}
  if(k==='lv'){const i=+b.dataset.i;KS.sub.c[i]=Math.max(0,Math.round((KS.sub.c[i]+(+b.dataset.d)*.02)*100)/100);ksSave();kRender();return}
- if(k==='cdone'){KS.sub.ok=true;ksAdd({ambalaj:s.need});ksSave();kRender();return}
+ if(k==='cdone'){KS.sub.ok=true;ksAdd({[s.item||'ambalaj']:s.need});ksSave();kRender();return}
  if(k==='dz'){(KS.sub.d||(KS.sub.d={}))[b.dataset.g]=+b.dataset.i;ksUI.dcheck=false;ksSave();kRender();return}
  if(k==='dtest'){ksUI.dcheck=true;kRender();return}
  if(k==='dsim'){KS.timer={start:Date.now(),dur:3600*KS_SC,label:['Bilgisayar parçayı sanal olarak zorluyor','The computer is stress-testing the part']};ksSave();kRender();ksAskCheck('timer');return}
+ if(k==='scrap'){KS.timer={start:Date.now(),dur:3600*KS_SC,label:['Hurda plastik eritiliyor','Melting scrap plastic'],scrap:s.mat||'filament'};ksSave();kRender();return}
  if(k==='print'){KS.timer={start:Date.now(),dur:s.timer.dur*KS_SC,label:s.timer.label};ksSave();kRender();ksAskCheck('timer');return}
 });
 /* basılı tutarak sökme */
@@ -3788,36 +4209,42 @@ function ksHoldTick(){if(!ksHolding||!kesifOpen())return;const b=document.getEle
 /* ---- 3D: ambalajlar ---- */
 const KS_PACKS=[];
 function ksSpawnPacks(){for(const m of KS_PACKS)scene.remove(m);KS_PACKS.length=0;
- const col=[0xd8dde6,0xc9a227,0xe8e8e8,0x9fb6c9,0xe0c48a,0xcfd8dc];
- const _av=ksPackAvail();for(let i=0;i<6;i++){if(KS.coll[i]||i>=_av)continue;
-  const a=i/6*6.283+.6,r=7+(i%3)*3;let x=LPOS.x+Math.cos(a)*r,z=LPOS.z+Math.sin(a)*r;
-  const g=new THREE.Group();const m=new THREE.Mesh(new THREE.BoxGeometry(.45,.12,.32),new THREE.MeshStandardMaterial({color:col[i],roughness:.35,metalness:.55}));m.rotation.set(.1,a,.05);g.add(m);
+ const st=ksCur();if(!st||st.kind!=='collect')return;const col=st.col||[0xd8dde6,0xc9a227,0xe8e8e8,0x9fb6c9,0xe0c48a,0xcfd8dc],rock=st.item==='regolit';
+ const _av=ksPackAvail();for(let i=0;i<st.need;i++){if(KS.coll[i]||i>=_av)continue;
+  const a=i/st.need*6.283+.6+(st.seed||0),r=7+(i%3)*3;let x=LPOS.x+Math.cos(a)*r,z=LPOS.z+Math.sin(a)*r;
+  const g=new THREE.Group();const m=new THREE.Mesh(rock?new THREE.DodecahedronGeometry(.22,0):new THREE.BoxGeometry(.45,.12,.32),new THREE.MeshStandardMaterial({color:col[i%col.length],roughness:rock?.9:.35,metalness:rock?.05:.55,flatShading:rock}));m.rotation.set(.1,a,.05);g.add(m);
   const fl=new THREE.Mesh(new THREE.CylinderGeometry(.02,.05,1.4,6,1,true),new THREE.MeshBasicMaterial({color:0xffd166,transparent:true,opacity:.18,depthWrite:false}));fl.position.y=.7;g.add(fl);
   g.position.set(x,H(x,z)+.08,z);g.userData.i=i;scene.add(g);KS_PACKS.push(g)}}
 let ksSpawned=false,ksPackShown=-1;
 /* ---- her kare ---- */
-let ksT=0;
+let ksT=0,ksCardWas=null,ksBtnT=0;
 function tickKesif(dt){
  ksHoldTick();
  if(typeof tickVehLimit==='function')tickVehLimit(dt);
  if(!started){kBtn.style.display='none';kAct.style.display='none';return}
  if(!ksSpawned){ksSpawned=true;if(ksCur()&&ksCur().kind==='collect'){ksPackShown=ksPackAvail();ksSpawnPacks()}}
  const cOn=card.classList.contains('on');
+ /* kart açıkken: araç düğmeleri kartın üstüne çıkar, sayfadaki araç düğmeleri gizlenir */
+ if(cOn!==ksCardWas){ksCardWas=cOn;try{parent.postMessage({type:'lbl-card',open:cOn},'*')}catch(e){}}
+ {const _n=performance.now();if(_n>ksBtnT){ksBtnT=_n+250;
+  const rb=document.getElementById('rideBtn'),hb=document.getElementById('heliBtn');
+  if(cOn){const h=Math.max(0,innerHeight-card.getBoundingClientRect().top-14),rOn=rb&&getComputedStyle(rb).display!=='none';if(rb)rb.style.bottom=(h+30)+'px';if(hb)hb.style.bottom=(h+90)+'px';kAct.classList.add('up');kAct.style.bottom=(h+(rOn?90:30))+'px'}
+  else{if(rb)rb.style.bottom='';if(hb)hb.style.bottom='';kAct.classList.remove('up');kAct.style.bottom=''}}}
  const busy=(typeof HELI!=='undefined'&&HELI.on)||(typeof fuelLabOpen==='function'&&fuelLabOpen())||kesifOpen();
  kBtn.style.display=(busy||cOn)?'none':'block';
  /* ambalaj toplama */
  const s=ksCur();
  if(s&&s.kind==='collect'){for(let i=KS_PACKS.length-1;i>=0;i--){const g=KS_PACKS[i];g.rotation.y+=dt*.6;
    if(Math.hypot(g.position.x-P.x,g.position.z-P.z)<1.6){KS.coll[g.userData.i]=1;scene.remove(g);KS_PACKS.splice(i,1);ksSave();
-    const n=KS.coll.filter(Boolean).length;if(typeof infoToast==='function')infoToast('🛍️ '+ksL('Ambalaj','Package')+' '+n+' / '+s.need+(n>=s.need?' · '+ksL('Kâşif Üssü’ne dön!','Back to the Explorer Base!'):''),2.5)}}}
+    const n=KS.coll.filter(Boolean).length;if(typeof infoToast==='function')infoToast(KS_ITEMS[s.item||'ambalaj'][0]+' '+ksL(KS_ITEMS[s.item||'ambalaj'][1],KS_ITEMS[s.item||'ambalaj'][2])+' '+n+' / '+s.need+(n>=s.need?' · '+ksL('Kâşif Üssü’ne dön!','Back to the Explorer Base!'):''),2.5)}}}
  /* kahraman tamiri */
  let act=false;
- if(s&&s.kind==='repair'&&!busy){const v=VEH.find(v=>v.id===HERO.id);if(v&&Math.hypot(v.x-P.x,v.z-P.z)<11){act=true;kAct.textContent='🔧 '+ksL('Tak: ','Fit: ')+HP()}}
+ if(s&&s.kind==='repair'&&!busy){const Hh=stHero(s),v=VEH.find(v=>v.id===Hh.id);if(v&&Math.hypot(v.x-P.x,v.z-P.z)<11){act=true;kAct.textContent=s.act?ksL(...s.act):'🔧 '+ksL('Tak: ','Fit: ')+ksL(...Hh.part)}}
  kAct.style.display=act?'block':'none';
  {const _n=performance.now();if(_n<ksT)return;ksT=_n+500;
   if(!ksPlayT0)ksPlayT0=_n;else if(_n-ksPlayT0>25000&&!cOn&&!busy)ksAskCheck('play')}
- if(KS.timer&&!KS.timer.told&&ksTimerLeft()<=0){KS.timer.told=1;ksSave();const m='✅ '+ksL(KS.timer.label[0],KS.timer.label[1])+' — '+ksL('bitti!','done!');
-  if(typeof infoToast==='function')infoToast(m+' '+ksL('Kâşif Üssü’ne bak.','Check the Explorer Base.'),5);if(ksHidden())ksNotify(m);if(kesifOpen())kRender()}
+ if(KS.timer&&!KS.timer.told&&ksTimerLeft()<=0){KS.timer.told=1;ksSave();const m='✅ '+ksL('Kâşif Üssü’nde bir iş bitti!','A job at the Explorer Base is done!');
+  if(typeof infoToast==='function')infoToast(m+' '+ksL('Gidip bak.','Go and check.'),5);if(ksHidden())ksNotify(m);if(kesifOpen())kRender()}
  if(s&&s.kind==='collect'&&ksPackAvail()!==ksPackShown){ksPackShown=ksPackAvail();ksSpawnPacks()}
  if(s&&ksIsEva(s)&&!KS.sub.eva&&ksEvaLeft()>0&&KS.evaTold!==ksDay()&&KS.eva.day>=0){KS.evaTold=ksDay();ksSave();
   if(typeof infoToast==='function')infoToast('🧑‍🚀 '+ksL('Yeni dış görev (EVA) hakkın hazır!','Your new spacewalk (EVA) is ready!'),4);if(ksHidden())ksNotify(ksL('Yeni dış görev hakkın hazır. Sökmeye devam!','Your new spacewalk is ready. Keep salvaging!'))}
@@ -3827,12 +4254,12 @@ function tickKesif(dt){
  else if(KS.timer){const l=ksTimerLeft();st=l>0?' ⏳ '+fmt(l):' <b>✔</b>'}
  else if(s&&ksIsEva(s)&&!KS.sub.eva&&ksEvaLeft()<=0)st=' · 🌙 '+fmt(ksUntilTomorrow());
  else if(s&&ksIsEva(s)&&!KS.sub.eva)st=' <b>●</b>';
- else if(s&&s.kind==='collect')st=' · 🛍️ '+KS.coll.filter(Boolean).length+'/'+s.need;
- else if(s&&s.kind==='repair')st=' · '+HERO.em+' '+HN();
+ else if(s&&s.kind==='collect')st=' · '+KS_ITEMS[s.item||'ambalaj'][0]+' '+KS.coll.filter(Boolean).length+'/'+s.need;
+ else if(s&&s.kind==='repair')st=' · '+stHero(s).em+' '+ksL(...stHero(s).n);
  kBtn.innerHTML='🛠️ '+ksL('Kâşif Üssü','Explorer Base')+st;
  if(kesifOpen()&&KS.timer)kRender();
 }
-kAct.onclick=()=>{const s=ksCur();if(!s||s.kind!=='repair')return;ksUse({parca:1});KS.sub.ok=true;ksSave();kOpen()};
+kAct.onclick=()=>{const s=ksCur();if(!s||s.kind!=='repair')return;KS.sub.ok=true;ksSave();kOpen()};
 
 /* ================= 🚀 ARAÇ SINIRI (çok oyunculu) =================
    Her oyuncunun kendi roverı var; uzay aracı odada tektir. */

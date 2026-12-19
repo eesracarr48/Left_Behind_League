@@ -308,6 +308,7 @@ html[data-theme="moon"] .sketchfab-embed-wrapper{
 
 
 .simbox.overlay-open .sim-mob-pad,.simbox.overlay-open .explorer-controls{display:none!important}
+.simbox.card-open .explorer-controls,.simbox.card-open .sim-mob-toast{display:none!important}
 </style>
 <script>(function(){var d=document.documentElement;try{d.dataset.theme=localStorage.getItem('lbl-theme')||'mars';d.dataset.view=localStorage.getItem('lbl-view')||'desktop'}catch(e){d.dataset.theme='mars';d.dataset.view='desktop'}})();</script>
 <!-- leaflet.css (harita kütüphanesi) -->
@@ -5829,7 +5830,7 @@ i18nTree(document.body);
     if (e.target.closest("[data-region]")) openPicker(current || "moon");
   };
 
-  const SIM_VER = "8e65213c";
+  const SIM_VER = "340dc527";
   const SIM_CACHE = {};
   function decode(id) {
     if (!SIM_CACHE[id]) SIM_CACHE[id] = fetch("sim/" + id + ".html?v=" + SIM_VER).then(r => r.ok ? r.text() : "").catch(() => "");
@@ -5933,11 +5934,12 @@ i18nTree(document.body);
       } catch (e) {}
     });
 
-    box.classList.remove("overlay-open"); box.appendChild(frame);
+    box.classList.remove("overlay-open","card-open"); box.appendChild(frame);
   }
 
   window.addEventListener("message", e => {
     if (frame && e.source === frame.contentWindow && e.data?.type === "lbl-overlay") { box.classList.toggle("overlay-open", !!e.data.open); return; }
+    if (frame && e.source === frame.contentWindow && e.data?.type === "lbl-card") { box.classList.toggle("card-open", !!e.data.open); return; }
     if (!frame || e.source !== frame.contentWindow || e.data?.type !== "lbl-avatar-ready") return;
     avatarReady = true;
     box.classList.add("sim-started");
