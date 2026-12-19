@@ -3431,7 +3431,7 @@ function ksNotifOK(){try{return 'Notification' in ksW()}catch(e){return false}}
 const NK='lbl-notif',NA='lbl-notif-ask';
 function ksPerm(){try{return ksW().Notification.permission}catch(e){return 'unsupported'}}
 function ksNotifPref(){try{return localStorage.getItem(NK)}catch(e){return null}}
-function ksSetPref(v){try{localStorage.setItem(NK,v?'1':'0')}catch(e){}KS.notif=v}
+function ksSetPref(v){try{localStorage.setItem(NK,v?'1':'0')}catch(e){}KS.notif=v;_ksDueSent=-2;setTimeout(ksPush,300)}
 function ksNotifOn(){return ksNotifPref()!=='0'&&ksPerm()==='granted'}
 function ksNotify(body){if(!ksNotifOn())return;const h=new Date().getHours();if(h>=21||h<9)return;
  try{const W=ksW(),t=ksL('Kâşif Üssü','Explorer Base'),o={body,icon:'assets/icons/icon-192.png',badge:'assets/icons/icon-192.png',tag:'lbl-kesif'};
@@ -3467,7 +3467,12 @@ function ksAskCheck(trigger){
  const n=ksAskCount();
  if(trigger==='timer'&&n<2){ksAskShow('timer');return}
  if(trigger==='play'&&n===0)ksAskShow('play')}
-function ksSave(){try{localStorage.setItem(KS_KEY,JSON.stringify(KS))}catch(e){}}
+function ksPush(){try{const P=parent&&parent.LBL_PUSH;if(!P)return;const w=SHIP_MOON?'moon':'mars';
+ const due=(KS.timer&&!KS.timer.told)?Math.round(KS.timer.start+KS.timer.dur*1000):0;
+ P.sync({['due_'+w]:due,on:ksNotifPref()!=='0'})}catch(e){}}
+let _ksDueSent=-1;
+function ksSave(){try{localStorage.setItem(KS_KEY,JSON.stringify(KS))}catch(e){}
+ const d=(KS.timer&&!KS.timer.told)?KS.timer.start:0;if(d!==_ksDueSent){_ksDueSent=d;ksPush()}}
 const KS_ITEMS={ray:['🦴','Alüminyum ray','Aluminium rail'],motor:['⚙️','Adım motoru','Stepper motor'],tel:['🔥','Isıtıcı tel','Heater wire'],
  kart:['💾','Kontrol kartı','Control board'],kablo:['🧵','Kablo demeti','Wire harness'],ambalaj:['🛍️','Ambalaj atığı','Packaging waste'],
  filament:['🧶','Filament (m)','Filament (m)'],parca:['🧩','Basılı parça','Printed part'],yazici:['🖨️','3D yazıcı','3D printer'],

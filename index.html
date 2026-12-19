@@ -5830,7 +5830,7 @@ i18nTree(document.body);
     if (e.target.closest("[data-region]")) openPicker(current || "moon");
   };
 
-  const SIM_VER = "340dc527";
+  const SIM_VER = "1438fea0";
   const SIM_CACHE = {};
   function decode(id) {
     if (!SIM_CACHE[id]) SIM_CACHE[id] = fetch("sim/" + id + ".html?v=" + SIM_VER).then(r => r.ok ? r.text() : "").catch(() => "");
@@ -6439,6 +6439,53 @@ i18nTree(document.body);
 (function () {
   /* hemen kaydet (sayfanın tüm resimlerini beklemeden): "Uygulamayı yükle" çok daha erken çıkar */
   if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").catch(() => {});
+  /* ---- Bildirim kaydı: izin verildiyse telefonun bildirim adresini (token) Firebase'e yazar.
+     Sunucu (GitHub zamanlanmış görevi) süresi dolan işleri ve günlük hatırlatmayı buradan gönderir. ---- */
+  window.LBL_PUSH = (() => {
+    const VAPID = "BARohEhgxTJ-gVBcgVd_oaVOPPUCDJoq8IJ9jluHzGuPtreCpelTfRsn33CoImIXzXkm7P_qQKMDFSsXkDkzzZE";
+    const V = "10.14.1", ID_KEY = "lbl-push-id";
+    let id = null;
+    try {
+      id = localStorage.getItem(ID_KEY);
+      if (!id || !/^[A-Za-z0-9_-]{20,40}$/.test(id)) {
+        const r = crypto.getRandomValues(new Uint8Array(16));
+        id = "d" + Array.from(r, b => b.toString(16).padStart(2, "0")).join("");
+        localStorage.setItem(ID_KEY, id);
+      }
+    } catch (e) { id = null; }
+    let tokenP = null;
+    function token() {
+      if (tokenP) return tokenP;
+      tokenP = (async () => {
+        if (!id || !("Notification" in window) || Notification.permission !== "granted" || !navigator.serviceWorker) return null;
+        const cfg = window.LBL_FIREBASE_CONFIG; if (!cfg || !cfg.apiKey) return null;
+        const [appM, msgM, dbM] = await Promise.all([
+          import(`https://www.gstatic.com/firebasejs/${V}/firebase-app.js`),
+          import(`https://www.gstatic.com/firebasejs/${V}/firebase-messaging.js`),
+          import(`https://www.gstatic.com/firebasejs/${V}/firebase-database.js`)
+        ]);
+        if (!(await msgM.isSupported())) return null;
+        const app = appM.getApps().length ? appM.getApps()[0] : appM.initializeApp(cfg);
+        const reg = await navigator.serviceWorker.ready;
+        const t = await msgM.getToken(msgM.getMessaging(app), { vapidKey: VAPID, serviceWorkerRegistration: reg });
+        return t ? { t, db: dbM.getDatabase(app), dbM } : null;
+      })().catch(e => { console.warn("[LBL-PUSH]", e); tokenP = null; return null; });
+      return tokenP;
+    }
+    let busy = Promise.resolve();
+    function sync(info) {
+      busy = busy.then(async () => {
+        const k = await token(); if (!k) return;
+        const lang = (typeof LANG !== "undefined" && LANG === "en") ? "en" : "tr";
+        const data = { token: k.t, ts: Date.now(), lang, tz: -new Date().getTimezoneOffset(), ...(info || {}) };
+        await k.dbM.update(k.dbM.ref(k.db, "push/" + id), data);
+      }).catch(e => console.warn("[LBL-PUSH] sync", e));
+      return busy;
+    }
+    /* uygulama her açıldığında "son görülme" güncellenir (günlük hatırlatma bugün açmayanlara gider) */
+    if (id && "Notification" in window && Notification.permission === "granted") setTimeout(() => sync({}), 4000);
+    return { sync, id };
+  })();
   let deferred = null;
   const tr = () => (document.documentElement.lang || "").toLowerCase().startsWith("tr");
   const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
